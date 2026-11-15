@@ -1,6 +1,7 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createServicesMock } from "./helpers/services-mock.js";
 
 const mockAgentService = vi.hoisted(() => ({
   getById: vi.fn(),
@@ -80,22 +81,23 @@ vi.mock("../telemetry.js", () => ({
   getTelemetryClient: mockGetTelemetryClient,
 }));
 
-vi.mock("../services/index.js", () => ({
-  agentService: () => mockAgentService,
-  agentInstructionsService: () => mockAgentInstructionsService,
-  accessService: () => mockAccessService,
-  approvalService: () => mockApprovalService,
-  companySkillService: () => mockCompanySkillService,
-  budgetService: () => mockBudgetService,
-  environmentService: () => mockEnvironmentService,
-  heartbeatService: () => mockHeartbeatService,
-  issueApprovalService: () => mockIssueApprovalService,
-  issueService: () => ({}),
-  logActivity: mockLogActivity,
-  secretService: () => mockSecretService,
-  syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
-  workspaceOperationService: () => mockWorkspaceOperationService,
-}));
+vi.mock("../services/index.js", () =>
+  createServicesMock({
+    agentService: () => mockAgentService,
+    agentInstructionsService: () => mockAgentInstructionsService,
+    accessService: () => mockAccessService,
+    approvalService: () => mockApprovalService,
+    companySkillService: () => mockCompanySkillService,
+    budgetService: () => mockBudgetService,
+    environmentService: () => mockEnvironmentService,
+    heartbeatService: () => mockHeartbeatService,
+    issueApprovalService: () => mockIssueApprovalService,
+    logActivity: mockLogActivity,
+    secretService: () => mockSecretService,
+    syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
+    workspaceOperationService: () => mockWorkspaceOperationService,
+  }),
+);
 
 vi.mock("../services/secrets.js", () => ({
   secretService: () => mockSecretService,
@@ -118,21 +120,23 @@ function registerModuleMocks() {
     getTelemetryClient: mockGetTelemetryClient,
   }));
 
-  vi.doMock("../services/index.js", () => ({
-    agentService: () => mockAgentService,
-    agentInstructionsService: () => mockAgentInstructionsService,
-    accessService: () => mockAccessService,
-    approvalService: () => mockApprovalService,
-    companySkillService: () => mockCompanySkillService,
-    budgetService: () => mockBudgetService,
-    heartbeatService: () => mockHeartbeatService,
-    issueApprovalService: () => mockIssueApprovalService,
-    issueService: () => ({}),
-    logActivity: mockLogActivity,
-    secretService: () => mockSecretService,
-    syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
-    workspaceOperationService: () => mockWorkspaceOperationService,
-  }));
+  vi.doMock("../services/index.js", () =>
+    createServicesMock({
+      agentService: () => mockAgentService,
+      agentInstructionsService: () => mockAgentInstructionsService,
+      accessService: () => mockAccessService,
+      approvalService: () => mockApprovalService,
+      companySkillService: () => mockCompanySkillService,
+      budgetService: () => mockBudgetService,
+      environmentService: () => mockEnvironmentService,
+      heartbeatService: () => mockHeartbeatService,
+      issueApprovalService: () => mockIssueApprovalService,
+      logActivity: mockLogActivity,
+      secretService: () => mockSecretService,
+      syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
+      workspaceOperationService: () => mockWorkspaceOperationService,
+    }),
+  );
 
   vi.doMock("../services/secrets.js", () => ({
     secretService: () => mockSecretService,

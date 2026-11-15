@@ -1,6 +1,7 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createServicesMock } from "./helpers/services-mock.js";
 
 const mockAgentService = vi.hoisted(() => ({
   getById: vi.fn(),
@@ -37,22 +38,18 @@ const mockLogActivity = vi.hoisted(() => vi.fn());
 const mockSyncInstructionsBundleConfigFromFilePath = vi.hoisted(() => vi.fn());
 const mockFindServerAdapter = vi.hoisted(() => vi.fn());
 
-vi.mock("../services/index.js", () => ({
-  agentService: () => mockAgentService,
-  agentInstructionsService: () => mockAgentInstructionsService,
-  accessService: () => mockAccessService,
-  approvalService: () => ({}),
-  companySkillService: () => ({ listRuntimeSkillEntries: vi.fn() }),
-  budgetService: () => ({}),
-  environmentService: () => mockEnvironmentService,
-  heartbeatService: () => ({}),
-  issueApprovalService: () => ({}),
-  issueService: () => ({}),
-  logActivity: mockLogActivity,
-  secretService: () => mockSecretService,
-  syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
-  workspaceOperationService: () => ({}),
-}));
+vi.mock("../services/index.js", () =>
+  createServicesMock({
+    agentService: () => mockAgentService,
+    agentInstructionsService: () => mockAgentInstructionsService,
+    accessService: () => mockAccessService,
+    companySkillService: () => ({ listRuntimeSkillEntries: vi.fn() }),
+    environmentService: () => mockEnvironmentService,
+    logActivity: mockLogActivity,
+    secretService: () => mockSecretService,
+    syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
+  }),
+);
 
 vi.mock("../services/secrets.js", () => ({
   secretService: () => mockSecretService,
@@ -68,21 +65,18 @@ vi.mock("../adapters/index.js", () => ({
 }));
 
 function registerModuleMocks() {
-  vi.doMock("../services/index.js", () => ({
-    agentService: () => mockAgentService,
-    agentInstructionsService: () => mockAgentInstructionsService,
-    accessService: () => mockAccessService,
-    approvalService: () => ({}),
-    companySkillService: () => ({ listRuntimeSkillEntries: vi.fn() }),
-    budgetService: () => ({}),
-    heartbeatService: () => ({}),
-    issueApprovalService: () => ({}),
-    issueService: () => ({}),
-    logActivity: mockLogActivity,
-    secretService: () => mockSecretService,
-    syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
-    workspaceOperationService: () => ({}),
-  }));
+  vi.doMock("../services/index.js", () =>
+    createServicesMock({
+      agentService: () => mockAgentService,
+      agentInstructionsService: () => mockAgentInstructionsService,
+      accessService: () => mockAccessService,
+      companySkillService: () => ({ listRuntimeSkillEntries: vi.fn() }),
+      environmentService: () => mockEnvironmentService,
+      logActivity: mockLogActivity,
+      secretService: () => mockSecretService,
+      syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
+    }),
+  );
 
   vi.doMock("../services/secrets.js", () => ({
     secretService: () => mockSecretService,

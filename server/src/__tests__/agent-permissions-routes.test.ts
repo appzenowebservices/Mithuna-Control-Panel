@@ -3,6 +3,7 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_OPENCODE_LOCAL_MODEL } from "@paperclipai/adapter-opencode-local";
 import { LOW_TRUST_REVIEW_PRESET } from "@paperclipai/shared";
+import { createServicesMock } from "./helpers/services-mock.js";
 
 vi.mock("acpx/runtime", () => ({
   createAcpRuntime: vi.fn(),
@@ -190,23 +191,26 @@ function registerModuleMocks() {
     instanceSettingsService: () => mockInstanceSettingsService,
   }));
 
-  vi.doMock("../services/index.js", () => ({
-    agentService: () => mockAgentService,
-    agentInstructionsService: () => mockAgentInstructionsService,
-    accessService: () => mockAccessService,
-    approvalService: () => mockApprovalService,
-    companySkillService: () => mockCompanySkillService,
-    budgetService: () => mockBudgetService,
-    heartbeatService: () => mockHeartbeatService,
-    ISSUE_LIST_DEFAULT_LIMIT: 500,
-    issueApprovalService: () => mockIssueApprovalService,
-    issueService: () => mockIssueService,
-    logActivity: mockLogActivity,
-    secretService: () => mockSecretService,
-    syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
-    workspaceOperationService: () => mockWorkspaceOperationService,
-    environmentService: () => mockEnvironmentService,
-  }));
+  vi.doMock("../services/index.js", () =>
+    createServicesMock({
+      agentService: () => mockAgentService,
+      agentInstructionsService: () => mockAgentInstructionsService,
+      accessService: () => mockAccessService,
+      approvalService: () => mockApprovalService,
+      companySkillService: () => mockCompanySkillService,
+      budgetService: () => mockBudgetService,
+      heartbeatService: () => mockHeartbeatService,
+      issueApprovalService: () => mockIssueApprovalService,
+      issueService: () => mockIssueService,
+      logActivity: mockLogActivity,
+      secretService: () => mockSecretService,
+      syncInstructionsBundleConfigFromFilePath: mockSyncInstructionsBundleConfigFromFilePath,
+      workspaceOperationService: () => mockWorkspaceOperationService,
+      environmentService: () => mockEnvironmentService,
+      instanceSettingsService: () => mockInstanceSettingsService,
+      ISSUE_LIST_DEFAULT_LIMIT: 500,
+    }),
+  );
 }
 
 function createDbStub(options: { requireBoardApprovalForNewAgents?: boolean } = {}) {
