@@ -1,9 +1,12 @@
 import express from "express";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_OPENCODE_LOCAL_MODEL } from "@paperclipai/adapter-opencode-local";
 import { LOW_TRUST_REVIEW_PRESET } from "@paperclipai/shared";
+import { emptyAdapterPluginStore } from "./helpers/adapter-plugin-store-mock.js";
 import { createServicesMock } from "./helpers/services-mock.js";
+
+vi.mock("../services/adapter-plugin-store.js", () => emptyAdapterPluginStore());
 
 vi.mock("acpx/runtime", () => ({
   createAcpRuntime: vi.fn(),
@@ -133,6 +136,11 @@ function registerModuleMocks() {
   vi.doMock("../telemetry.js", () => ({
     getTelemetryClient: mockGetTelemetryClient,
   }));
+
+  // Keep the suite hermetic: the adapter registry would otherwise load the
+  // operator's external adapter plugins from ~/.paperclip/adapter-plugins.json
+  // on every test, since this suite resets modules per test.
+  vi.doMock("../services/adapter-plugin-store.js", () => emptyAdapterPluginStore());
 
   vi.doMock("../services/agents.js", () => ({
     agentService: () => mockAgentService,
@@ -278,6 +286,18 @@ async function requestApp(
 }
 
 describe.sequential("agent permission routes", () => {
+  // Warm the route graph where the default test budget does not apply:
+  // `beforeEach` resets modules per test, but transforms stay cached, and
+  // paying for them inside a test reads as a spurious timeout on a cold
+  // Windows/NTFS checkout.
+  beforeAll(async () => {
+    await Promise.all([
+      import("../adapters/index.js"),
+      vi.importActual("../routes/agents.js"),
+      vi.importActual("../middleware/index.js"),
+    ]);
+  }, 120_000);
+
   beforeEach(() => {
     vi.resetModules();
     vi.doUnmock("@paperclipai/shared/telemetry");
