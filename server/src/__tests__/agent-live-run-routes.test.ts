@@ -1,6 +1,7 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createServicesMock } from "./helpers/services-mock.js";
 
 const mockAgentService = vi.hoisted(() => ({
   getById: vi.fn(),
@@ -49,30 +50,26 @@ function registerModuleMocks() {
     issueService: () => mockIssueService,
   }));
 
-  vi.doMock("../services/index.js", () => ({
-    agentService: () => mockAgentService,
-    agentInstructionsService: () => ({}),
-    accessService: () => ({
-      canUser: vi.fn(async () => true),
-      decide: vi.fn(async (input: { action?: string }) => ({
-        allowed: true,
-        action: input.action,
-        reason: "allow_explicit_grant",
-        explanation: "Allowed by test grant.",
-      })),
-      hasPermission: vi.fn(async () => true),
+  vi.doMock("../services/index.js", () =>
+    createServicesMock({
+      agentService: () => mockAgentService,
+      accessService: () => ({
+        canUser: vi.fn(async () => true),
+        decide: vi.fn(async (input: { action?: string }) => ({
+          allowed: true,
+          action: input.action,
+          reason: "allow_explicit_grant",
+          explanation: "Allowed by test grant.",
+        })),
+        hasPermission: vi.fn(async () => true),
+      }),
+      companySkillService: () => ({ listRuntimeSkillEntries: vi.fn() }),
+      heartbeatService: () => mockHeartbeatService,
+      issueService: () => mockIssueService,
+      logActivity: vi.fn(),
+      syncInstructionsBundleConfigFromFilePath: vi.fn((_agent, config) => config),
     }),
-    approvalService: () => ({}),
-    companySkillService: () => ({ listRuntimeSkillEntries: vi.fn() }),
-    budgetService: () => ({}),
-    heartbeatService: () => mockHeartbeatService,
-    issueApprovalService: () => ({}),
-    issueService: () => mockIssueService,
-    logActivity: vi.fn(),
-    secretService: () => ({}),
-    syncInstructionsBundleConfigFromFilePath: vi.fn((_agent, config) => config),
-    workspaceOperationService: () => ({}),
-  }));
+  );
 
   vi.doMock("../adapters/index.js", () => ({
     findServerAdapter: vi.fn(),

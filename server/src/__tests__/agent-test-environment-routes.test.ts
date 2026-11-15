@@ -2,6 +2,7 @@ import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerAdapterModule } from "../adapters/index.js";
+import { createServicesMock } from "./helpers/services-mock.js";
 
 const mockAgentService = vi.hoisted(() => ({
   getById: vi.fn(),
@@ -40,27 +41,22 @@ const mockInstanceSettingsService = vi.hoisted(() => ({
   getGeneral: vi.fn(async () => ({ censorUsernameInLogs: false })),
 }));
 
-vi.mock("../services/index.js", () => ({
-  agentService: () => mockAgentService,
-  agentInstructionsService: () => ({}),
-  accessService: () => mockAccessService,
-  approvalService: () => ({}),
-  companySkillService: () => ({
-    listRuntimeSkillEntries: vi.fn(async () => []),
-    resolveRequestedSkillKeys: vi.fn(async () => []),
+vi.mock("../services/index.js", () =>
+  createServicesMock({
+    agentService: () => mockAgentService,
+    accessService: () => mockAccessService,
+    companySkillService: () => ({
+      listRuntimeSkillEntries: vi.fn(async () => []),
+      resolveRequestedSkillKeys: vi.fn(async () => []),
+    }),
+    heartbeatService: () => ({
+      wakeup: vi.fn(),
+      cancelActiveForAgent: vi.fn(),
+    }),
+    ISSUE_LIST_DEFAULT_LIMIT: 50,
+    syncInstructionsBundleConfigFromFilePath: vi.fn((_agent, config) => config),
   }),
-  budgetService: () => ({}),
-  heartbeatService: () => ({
-    wakeup: vi.fn(),
-    cancelActiveForAgent: vi.fn(),
-  }),
-  ISSUE_LIST_DEFAULT_LIMIT: 50,
-  issueApprovalService: () => ({}),
-  issueService: () => ({}),
-  logActivity: vi.fn(),
-  syncInstructionsBundleConfigFromFilePath: vi.fn((_agent, config) => config),
-  workspaceOperationService: () => ({}),
-}));
+);
 
 vi.mock("../services/environments.js", () => ({
   environmentService: () => mockEnvironmentService,
