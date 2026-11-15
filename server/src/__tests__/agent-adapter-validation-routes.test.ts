@@ -195,13 +195,18 @@ async function unregisterTestAdapter(type: string) {
 }
 
 describe("agent routes adapter validation", () => {
-  // Load the adapter registry graph once at a point where the default hook
-  // timeout does not apply. `beforeEach` resets modules per test, but the heavy
-  // part is transforming and evaluating the built-in adapter packages (and the
-  // vendored adapter-utils graph), which would otherwise land inside the first
-  // test's hook and blow its 10s budget on a cold Windows/NTFS checkout.
+  // Load the adapter registry and route graphs once at a point where the
+  // default hook timeout does not apply. `beforeEach` resets modules per test,
+  // but transforms stay cached, and it is transforming/evaluating the built-in
+  // adapter packages (plus the vendored adapter-utils graph) and the route
+  // graph that would otherwise land inside the first test and blow its 5s
+  // budget on a cold Windows/NTFS checkout.
   beforeAll(async () => {
-    await import("../adapters/index.js");
+    await Promise.all([
+      import("../adapters/index.js"),
+      vi.importActual("../routes/agents.js"),
+      vi.importActual("../middleware/index.js"),
+    ]);
   }, 120_000);
 
   beforeEach(async () => {

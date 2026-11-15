@@ -1,6 +1,7 @@
 import express from "express";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyAdapterPluginStore } from "./helpers/adapter-plugin-store-mock.js";
 import { createServicesMock } from "./helpers/services-mock.js";
 
 vi.unmock("http");
@@ -202,6 +203,11 @@ vi.mock("../services/instance-settings.js", () => ({
   }),
 }));
 
+// Keep the suite hermetic: the adapter registry would otherwise load the
+// operator's external adapter plugins from ~/.paperclip/adapter-plugins.json
+// (multi-second, machine-dependent work unrelated to route authorization).
+vi.mock("../services/adapter-plugin-store.js", () => emptyAdapterPluginStore());
+
 let routeModules:
   | Promise<[
     typeof import("../middleware/index.js"),
@@ -320,6 +326,13 @@ function resetMockDefaults() {
 }
 
 describe.sequential("agent cross-tenant route authorization", () => {
+  // `loadRouteModules()` memoizes the route graph, so whatever test runs first
+  // pays its transform+evaluation cost. Do it here instead, where the default
+  // 5s test budget does not apply.
+  beforeAll(async () => {
+    await loadRouteModules();
+  }, 120_000);
+
   beforeEach(() => {
     resetMockDefaults();
   });

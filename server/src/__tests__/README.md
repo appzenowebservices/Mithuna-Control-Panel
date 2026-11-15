@@ -39,6 +39,24 @@ beforeAll(async () => {
 }, 120_000);
 ```
 
+Suites that `vi.resetModules()` in `beforeEach` and then `importActual` the route
+graph should warm that graph in the same `beforeAll`:
+
+```ts
+beforeAll(async () => {
+  await Promise.all([
+    import("../adapters/index.js"),
+    vi.importActual("../routes/agents.js"),
+    vi.importActual("../middleware/index.js"),
+  ]);
+}, 120_000);
+```
+
+`resetModules` drops the module registry but keeps Vite's transform cache, so
+the warm import is what stops the first test from also paying for the transform
+of `routes/agents.ts` and `middleware/index.ts` (several seconds on a cold
+Windows/NTFS checkout, well past the 5s default test timeout).
+
 See `agent-adapter-validation-routes.test.ts` and
 `agent-test-environment-routes.test.ts`. Suites that do exercise plugin loading
 keep their own store mock (`adapter-routes.test.ts`).
