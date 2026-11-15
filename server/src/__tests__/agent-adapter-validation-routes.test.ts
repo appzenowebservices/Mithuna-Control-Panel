@@ -2,8 +2,9 @@ import express from "express";
 import os from "node:os";
 import path from "node:path";
 import request from "supertest";
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { ServerAdapterModule } from "../adapters/index.js";
+import { emptyAdapterPluginStore } from "./helpers/adapter-plugin-store-mock.js";
 import { createServicesMock } from "./helpers/services-mock.js";
 
 const mockAgentService = vi.hoisted(() => ({
@@ -95,6 +96,11 @@ vi.mock("../services/secrets.js", () => ({
   secretService: () => mockSecretService,
 }));
 
+// Keep the suite hermetic: the adapter registry would otherwise load the
+// operator's external adapter plugins from ~/.paperclip/adapter-plugins.json
+// (multi-second, machine-dependent work unrelated to agent-route validation).
+vi.mock("../services/adapter-plugin-store.js", () => emptyAdapterPluginStore());
+
 function registerModuleMocks() {
   vi.doMock("../services/index.js", () => createServicesMock(adapterValidationServicesMock()));
 
@@ -105,6 +111,8 @@ function registerModuleMocks() {
   vi.doMock("../services/secrets.js", () => ({
     secretService: () => mockSecretService,
   }));
+
+  vi.doMock("../services/adapter-plugin-store.js", () => emptyAdapterPluginStore());
 }
 
 const externalAdapter: ServerAdapterModule = {
@@ -187,6 +195,15 @@ async function unregisterTestAdapter(type: string) {
 }
 
 describe("agent routes adapter validation", () => {
+  // Load the adapter registry graph once at a point where the default hook
+  // timeout does not apply. `beforeEach` resets modules per test, but the heavy
+  // part is transforming and evaluating the built-in adapter packages (and the
+  // vendored adapter-utils graph), which would otherwise land inside the first
+  // test's hook and blow its 10s budget on a cold Windows/NTFS checkout.
+  beforeAll(async () => {
+    await import("../adapters/index.js");
+  }, 120_000);
+
   beforeEach(async () => {
     vi.resetModules();
     vi.doUnmock("../routes/agents.js");

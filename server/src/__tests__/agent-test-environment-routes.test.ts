@@ -1,7 +1,8 @@
 import express from "express";
 import request from "supertest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerAdapterModule } from "../adapters/index.js";
+import { emptyAdapterPluginStore } from "./helpers/adapter-plugin-store-mock.js";
 import { createServicesMock } from "./helpers/services-mock.js";
 
 const mockAgentService = vi.hoisted(() => ({
@@ -78,6 +79,11 @@ vi.mock("../services/instance-settings.js", () => ({
   instanceSettingsService: () => mockInstanceSettingsService,
 }));
 
+// Keep the suite hermetic: the adapter registry would otherwise load the
+// operator's external adapter plugins from ~/.paperclip/adapter-plugins.json
+// (multi-second, machine-dependent work unrelated to environment probing).
+vi.mock("../services/adapter-plugin-store.js", () => emptyAdapterPluginStore());
+
 const testEnvironmentSpy = vi.fn();
 
 const externalAdapter: ServerAdapterModule = {
@@ -114,6 +120,14 @@ async function unregisterTestAdapter(type: string) {
 }
 
 describe("agent test-environment route", () => {
+  // Load the adapter registry graph once where the default hook timeout does
+  // not apply: `beforeEach` resets modules per test, but transforming and
+  // evaluating the built-in adapter packages is the expensive part and would
+  // otherwise be charged to the first test's hook.
+  beforeAll(async () => {
+    await import("../adapters/index.js");
+  }, 120_000);
+
   beforeEach(async () => {
     vi.resetModules();
     vi.clearAllMocks();

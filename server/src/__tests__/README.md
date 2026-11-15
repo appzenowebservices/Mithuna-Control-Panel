@@ -21,3 +21,24 @@ so it breaks at request time as soon as a route imports one more service
 (`No "xService" export is defined on the "../services/index.js" mock`).
 `services-mock-coverage.test.ts` fails the suite when `services/index.ts` gains
 a `*Service` export that the helper does not stub.
+
+The first import of `../adapters/index.js` in a suite evaluates the adapter
+registry bootstrap, which loads external adapter plugins from the operator's
+`~/.paperclip/adapter-plugins.json` and compiles those packages from disk. That
+cost is machine-dependent (seconds on Windows/NTFS) and lands inside whichever
+hook or test happens to import the registry first, where it reads as a spurious
+timeout. Suites that do not assert on plugin loading should stub the store with
+`./helpers/adapter-plugin-store-mock.js` and warm the registry once in
+`beforeAll` with an explicit timeout:
+
+```ts
+vi.mock("../services/adapter-plugin-store.js", () => emptyAdapterPluginStore());
+
+beforeAll(async () => {
+  await import("../adapters/index.js");
+}, 120_000);
+```
+
+See `agent-adapter-validation-routes.test.ts` and
+`agent-test-environment-routes.test.ts`. Suites that do exercise plugin loading
+keep their own store mock (`adapter-routes.test.ts`).
