@@ -1,6 +1,6 @@
 import express from "express";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServicesMock } from "./helpers/services-mock.js";
 
 const mockAgentService = vi.hoisted(() => ({
@@ -234,6 +234,17 @@ function makeAgent(adapterType: string) {
 }
 
 describe.sequential("agent skill routes", () => {
+  // Warm the route graph where the default 5s test budget does not apply:
+  // `beforeEach` resets modules per test, but transforms stay cached, and
+  // paying for them inside the first test reads as a spurious timeout on a
+  // cold Windows/NTFS checkout.
+  beforeAll(async () => {
+    await Promise.all([
+      vi.importActual("../routes/agents.js"),
+      vi.importActual("../middleware/index.js"),
+    ]);
+  }, 120_000);
+
   beforeEach(() => {
     vi.resetModules();
     vi.doUnmock("../routes/agents.js");
@@ -451,7 +462,10 @@ describe.sequential("agent skill routes", () => {
       ...makeAgent("acpx_local"),
       adapterConfig: patch.adapterConfig ?? {},
     }));
-    mockSecretService.resolveAdapterConfigForRuntime.mockResolvedValueOnce({
+    // Every resolution of this agent's config must carry `agent: "codex"`:
+    // the sync route resolves the config once to read the desired skills and
+    // again to build the runtime config handed to the adapter.
+    mockSecretService.resolveAdapterConfigForRuntime.mockResolvedValue({
       config: {
         agent: "codex",
         paperclipSkillSync: {
