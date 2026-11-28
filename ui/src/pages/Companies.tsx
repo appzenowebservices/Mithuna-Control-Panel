@@ -47,6 +47,20 @@ export function Companies() {
     queryKey: queryKeys.companies.stats,
     queryFn: () => companiesApi.stats(),
   });
+  const { data: companyRequests = [] } = useQuery({
+    queryKey: ["companies", "requests"],
+    queryFn: () => companiesApi.listCompanyRequests(),
+    retry: false,
+  });
+  const approveCompanyRequest = useMutation({
+    mutationFn: (companyId: string) => companiesApi.approveCompanyRequest(companyId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies.stats });
+      queryClient.invalidateQueries({ queryKey: ["companies", "requests"] });
+    },
+  });
+  const activeCompanies = companies.filter((company) => company.status !== "requested");
 
   // Inline edit state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -113,8 +127,36 @@ export function Companies() {
         {error && <p className="text-sm text-destructive">{error.message}</p>}
       </div>
 
+      {companyRequests.length > 0 ? (
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-5">
+          <h2 className="text-sm font-semibold">Pending company requests</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Self-serve companies stay inactive until an instance admin approves them.
+          </p>
+          <div className="mt-4 divide-y divide-border/60">
+            {companyRequests.map((company) => (
+              <div key={company.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <div className="text-sm font-medium">{company.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {company.issuePrefix} · requested {new Date(company.createdAt).toLocaleDateString()}
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => approveCompanyRequest.mutate(company.id)}
+                  disabled={approveCompanyRequest.isPending}
+                >
+                  {approveCompanyRequest.isPending ? "Approving..." : "Approve company"}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <BentoGrid>
-        {companies.map((company, index) => {
+        {activeCompanies.map((company, index) => {
           const selected = company.id === selectedCompanyId;
           const isEditing = editingId === company.id;
           const isConfirmingDelete = confirmDeleteId === company.id;

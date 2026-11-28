@@ -45,9 +45,7 @@ import { DEFAULT_CURSOR_LOCAL_MODEL } from "@paperclipai/adapter-cursor-local";
 import { DEFAULT_GEMINI_LOCAL_MODEL } from "@paperclipai/adapter-gemini-local";
 import { DEFAULT_OPENCODE_LOCAL_MODEL, isValidOpenCodeModelId } from "@paperclipai/adapter-opencode-local";
 import { resolveRouteOnboardingOptions } from "../lib/onboarding-route";
-import { AsciiArtAnimation } from "./AsciiArtAnimation";
-import { FrontDoor } from "./FrontDoor";
-import { AgentCapsule } from "./AgentCapsule";
+import { AgentMascot } from "./AgentMascot";
 import {
   Building2,
   Bot,
@@ -133,13 +131,15 @@ export function OnboardingWizard() {
     ? onboardingOptions
     : routeOnboardingOptions ?? {};
 
-  const initialStep = effectiveOnboardingOptions.initialStep ?? 0;
+  const initialStep = Math.max(1, effectiveOnboardingOptions.initialStep ?? 1) as Step;
   const existingCompanyId = effectiveOnboardingOptions.companyId;
 
   // Restore saved state from localStorage (read once on mount)
   const saved = useMemo(loadSavedState, []);
 
-  const [step, setStep] = useState<Step>((saved?.step as Step) ?? initialStep);
+  const savedStep =
+    typeof saved?.step === "number" && saved.step > 0 ? (saved.step as Step) : null;
+  const [step, setStep] = useState<Step>(savedStep ?? initialStep);
   const [onboardingPath, setOnboardingPath] = useState<"create" | "grow" | null>((saved?.onboardingPath as "create" | "grow" | null) ?? null);
 
   // "Grow existing" questionnaire fields
@@ -164,9 +164,9 @@ export function OnboardingWizard() {
 
   // Step 2
   const [agentName, setAgentName] = useState((saved?.agentName as string) ?? "Chief of staff");
-  const [adapterType, setAdapterType] = useState<AdapterType>((saved?.adapterType as AdapterType) ?? "claude_local");
+  const [adapterType, setAdapterType] = useState<AdapterType>((saved?.adapterType as AdapterType) ?? "opencode_local");
   const [cwd, setCwd] = useState((saved?.cwd as string) ?? "");
-  const [model, setModel] = useState((saved?.model as string) ?? "");
+  const [model, setModel] = useState((saved?.model as string) ?? "opencode-go/deepseek-v4.1-flash");
   const [command, setCommand] = useState((saved?.command as string) ?? "");
   const [args, setArgs] = useState((saved?.args as string) ?? "");
   const [url, setUrl] = useState((saved?.url as string) ?? "");
@@ -317,6 +317,17 @@ export function OnboardingWizard() {
   const effectiveAdapterCommand =
     command.trim() ||
     (COMMAND_PLACEHOLDERS[adapterType] ?? adapterType.replace(/_local$/, ""));
+
+  useEffect(() => {
+    if (step !== 4) return;
+    // This deployment ships a single, env-configured provider: OpenCode Go.
+    setAdapterType("opencode_local");
+    setModel((current) =>
+      !current || current === DEFAULT_OPENCODE_LOCAL_MODEL
+        ? "opencode-go/deepseek-v4.1-flash"
+        : current,
+    );
+  }, [step]);
 
   useEffect(() => {
     if (step !== 4) return;
@@ -490,7 +501,7 @@ export function OnboardingWizard() {
           : adapterType === "cursor"
             ? model || DEFAULT_CURSOR_LOCAL_MODEL
             : adapterType === "opencode_local"
-              ? model || DEFAULT_OPENCODE_LOCAL_MODEL
+              ? model || "opencode-go/deepseek-v4.1-flash"
               : model,
       command,
       args,
@@ -577,7 +588,7 @@ export function OnboardingWizard() {
         queryKey: queryKeys.goals.list(company.id)
       });
 
-      setStep(3); // → Create your team lead
+      setStep(3); // → Create your lead agent
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create company");
     } finally {
@@ -630,7 +641,7 @@ export function OnboardingWizard() {
         }
       }
 
-      if (isLocalAdapter) {
+      if (isLocalAdapter && adapterType !== "opencode_local") {
         const result = adapterEnvResult ?? (await runAdapterEnvironmentTest());
         if (!result) return;
       }
@@ -756,6 +767,16 @@ export function OnboardingWizard() {
   if (!effectiveOnboardingOpen) return null;
 
   const launchStateIncomplete = step === 5 && (!createdCompanyId || !createdAgentId);
+  const mascotProgress = (() => {
+    const checks = [
+      Boolean(companyName.trim()),
+      Boolean(companyGoal.trim()),
+      Boolean(agentName.trim()),
+      Boolean(model.trim()) || adapterEnvResult?.status === "pass",
+    ];
+    const completed = checks.filter(Boolean).length;
+    return Math.min(1, (completed / checks.length) * 0.8 + (step >= 5 ? 0.2 : 0));
+  })();
   const visibleError = error ?? (launchStateIncomplete ? INCOMPLETE_ONBOARDING_STATE_MESSAGE : null);
 
   return (
@@ -771,7 +792,7 @@ export function OnboardingWizard() {
         {/* Plain div instead of DialogOverlay — Radix's overlay wraps in
             RemoveScroll which blocks wheel events on our custom (non-DialogContent)
             scroll container. A plain div preserves the background without scroll-locking. */}
-        <div className="fixed inset-0 z-50 bg-background" />
+        <div className="fixed inset-0 z-50 bg-background/70 backdrop-blur-md" />
         <div className="fixed inset-0 z-50 flex" onKeyDown={handleKeyDown}>
           {/* Close button */}
           <button
@@ -782,53 +803,74 @@ export function OnboardingWizard() {
             <span className="sr-only">Close</span>
           </button>
 
-          {/* Step 0: Front Door — full-screen choice */}
-          {step === 0 && (
-            <div className="w-full flex flex-col overflow-y-auto">
-              <FrontDoor onChoose={(path) => {
-                setOnboardingPath(path);
-                setStep(1);
-              }} />
-            </div>
-          )}
-
-          {/* Left half — form (steps 1+) */}
+          {/* Company creation starts directly at step 1 (name). The add-agent
+              flow lives under Teams, not in this wizard. */}
           {step !== 0 && (
-          <div
-            className={cn(
-              "w-full flex flex-col overflow-y-auto transition-[width] duration-500 ease-in-out",
-              step === 1 || step === 2 ? "md:w-1/2" : "md:w-full"
-            )}
-          >
-            <div className="w-full max-w-md mx-auto my-auto px-8 py-12 shrink-0">
-              {/* 5-segment progress bar (brand .wsteps/.wstep) — segment N
-                  filled once step ≥ N. Completed segments jump back. */}
-              <div className="flex items-center gap-1.5 mb-8">
-                {([1, 2, 3, 4, 5] as const).map((s) => {
-                  const filled = step >= s;
+          <div className="flex w-full flex-col overflow-hidden p-4 sm:p-6">
+            <div className="mx-auto flex h-[calc(100vh-2rem)] max-h-[calc(100vh-2rem)] w-full max-w-6xl shrink-0 flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-xl sm:h-[calc(100vh-3rem)] sm:max-h-[calc(100vh-3rem)]">
+              {/* Stepper — numbered steps with connector, completed steps are clickable. */}
+              <div className="mb-2 flex shrink-0 items-center gap-1.5 border-b border-border/70 px-6 py-5 sm:px-10">
+                {(
+                  [
+                    [1, "Company"],
+                    [2, "Mission"],
+                    [3, "Lead agent"],
+                    [4, "Model"],
+                    [5, "Review"],
+                  ] as const
+                ).map(([s, label], index, all) => {
+                  const active = step === s;
+                  const done = step > s;
                   const canJump = s < step;
                   return (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-label={`Step ${s}`}
-                      aria-current={s === step ? "step" : undefined}
-                      disabled={!canJump}
-                      onClick={() => canJump && setStep(s as Step)}
-                      className={cn(
-                        "h-1 flex-1 rounded-full transition-colors",
-                        filled ? "bg-foreground" : "bg-muted",
-                        canJump ? "cursor-pointer" : "cursor-default"
-                      )}
-                    />
+                    <div key={s} className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-current={active ? "step" : undefined}
+                        disabled={!canJump}
+                        onClick={() => canJump && setStep(s as Step)}
+                        className={cn(
+                          "flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors",
+                          canJump ? "cursor-pointer hover:bg-accent/50" : "cursor-default",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums",
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : done
+                                ? "border-primary/30 bg-primary/10 text-primary"
+                                : "border-border bg-muted/40 text-muted-foreground",
+                          )}
+                        >
+                          {done ? <Check className="size-3" /> : s}
+                        </span>
+                        <span
+                          className={cn(
+                            "hidden truncate text-xs font-semibold sm:block",
+                            active ? "text-foreground" : "text-muted-foreground",
+                          )}
+                        >
+                          {label}
+                        </span>
+                      </button>
+                      {index < all.length - 1 ? (
+                        <span
+                          className={cn(
+                            "h-px min-w-2 flex-1 rounded-full",
+                            done ? "bg-primary/40" : "bg-border",
+                          )}
+                        />
+                      ) : null}
+                    </div>
                   );
                 })}
               </div>
 
-              {/* Persistent evolving capsule (steps 3–5): a single AgentCapsule
-                  held in the same tree slot so React reuses the DOM node and the
-                  morph reads as one capsule coming to life — dashed slot →
-                  solid (configured) → liquid fill + blue glow (online). */}
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-10">
+              {/* Chibi mascot avatar (steps 3-5): charges from the feet up as
+                  the form fields complete. */}
               {step >= 3 && step <= 5 && (
                 <div className="space-y-4 mb-6">
                   <div className="flex items-center gap-3 mb-1">
@@ -840,9 +882,9 @@ export function OnboardingWizard() {
                       )}
                     </div>
                     <div>
-                      <h3 className="font-medium">
+                      <h3 className="text-2xl font-extrabold tracking-tight">
                         {step === 3
-                          ? "Create your team lead"
+                          ? "Create your lead agent"
                           : step === 4
                             ? "Connect a model"
                             : "Review"}
@@ -857,33 +899,16 @@ export function OnboardingWizard() {
                             rename it to anything you like.
                           </>
                         ) : step === 4 ? (
-                          <>Pick the adapter and model your lead will run on, then check the environment.</>
+                          <>Choose the model your lead agent will run on. The provider (OpenCode Go) is configured by the instance environment.</>
                         ) : (
-                          <>Everything's set up — your team lead is online and ready to work.</>
+                          <>Everything's set up — your lead agent is online and ready to work.</>
                         )}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex flex-col items-center gap-1.5 py-1 text-center">
-                    <AgentCapsule
-                      state={step === 3 ? "slot" : step === 4 ? "configured" : "online"}
-                      gradient={5}
-                      glow="blue"
-                      size="md"
-                    />
-                    <p className="text-[11px] text-muted-foreground">
-                      {step === 3 ? (
-                        "an empty slot for an agent"
-                      ) : step === 4 ? (
-                        "your team lead, taking shape"
-                      ) : (
-                        <>
-                          <span className="font-medium text-foreground">{agentName}</span>{" "}
-                          is online and ready to work!
-                        </>
-                      )}
-                    </p>
+                  <div className="flex flex-col items-center gap-2 py-2 text-center">
+                    {step === 5 ? <AgentMascot progress={mascotProgress} /> : null}
                   </div>
                 </div>
               )}
@@ -896,14 +921,14 @@ export function OnboardingWizard() {
                       <Sparkles className="h-5 w-5 text-muted-foreground" />
                     </div>
                     <div>
-                      <h3 className="font-medium">Tell us about your team</h3>
+                      <h3 className="text-2xl font-extrabold tracking-tight">Tell us about your company</h3>
                       <p className="text-xs text-muted-foreground">
                         We'll use this to set up your lead agent and plan which agents to add.
                       </p>
                     </div>
                   </div>
                   <div className="group">
-                    <label className="text-xs text-muted-foreground mb-1 block">What does your team work on?</label>
+                    <label className="text-xs text-muted-foreground mb-1 block">What does your company work on?</label>
                     <input
                       className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
                       placeholder="e.g. We create educational YouTube content about AI"
@@ -975,33 +1000,33 @@ export function OnboardingWizard() {
                 </div>
               )}
 
-              {/* Step 1: Name your team (both paths) */}
+              {/* Step 1: Name your company (both paths) */}
               {step === 1 && (
                 <div className="space-y-5">
                   <div className="flex items-center gap-3 mb-1">
-                    <div className="bg-muted/50 p-2">
+                    <div className="rounded-xl border border-border bg-muted/40 p-2.5">
                       <Building2 className="h-5 w-5 text-muted-foreground" />
                     </div>
                     <div>
-                      <h3 className="font-medium">Name your team</h3>
-                      <p className="text-xs text-muted-foreground">
-                        What should we call your team?
+                      <h3 className="text-2xl font-extrabold tracking-tight">Name your company</h3>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        What should we call your company?
                       </p>
                     </div>
                   </div>
                   <div className="mt-3 group">
                     <label
                       className={cn(
-                        "text-xs mb-1 block transition-colors",
+                        "mb-1.5 block text-sm font-semibold transition-colors",
                         companyName.trim()
                           ? "text-foreground"
                           : "text-muted-foreground group-focus-within:text-foreground"
                       )}
                     >
-                      Team name
+                      Company name
                     </label>
                     <input
-                      className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
+                      className="h-11 w-full rounded-xl border border-border bg-background px-4 text-base outline-none transition-colors placeholder:text-muted-foreground/50 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
                       placeholder="Acme Corp"
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
@@ -1016,7 +1041,7 @@ export function OnboardingWizard() {
                     />
                   </div>
                   <button
-                    className="text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+                    className="text-xs text-muted-foreground transition-colors hover:text-foreground"
                     onClick={() => { setOnboardingPath(null); setStep(0); }}
                   >
                     ← Back to start
@@ -1028,12 +1053,12 @@ export function OnboardingWizard() {
               {step === 2 && onboardingPath !== "grow" && (
                 <div className="space-y-5">
                   <div className="flex items-center gap-3 mb-1">
-                    <div className="bg-muted/50 p-2">
+                    <div className="rounded-xl border border-border bg-muted/40 p-2.5">
                       <Building2 className="h-5 w-5 text-muted-foreground" />
                     </div>
                     <div>
-                      <h3 className="font-medium">Define your mission</h3>
-                      <p className="text-xs text-muted-foreground">
+                      <h3 className="text-2xl font-extrabold tracking-tight">Define your mission</h3>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
                         Your mission guides everything — your lead agent, who you bring on, and the work <strong>{companyName}</strong> takes on.
                       </p>
                     </div>
@@ -1041,38 +1066,46 @@ export function OnboardingWizard() {
 
                   {/* Mission path selector */}
                   <div className="space-y-3">
-                    <label className="text-xs text-foreground block">
+                    <div className="text-sm font-semibold text-foreground">
                       How would you like to define your mission?
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
                       <button
                         className={cn(
-                          "flex flex-col items-center gap-1.5 rounded-md border p-3 text-xs transition-colors",
+                          "flex items-start gap-3 rounded-xl border p-4 text-left transition-all",
                           missionPath === "direct"
-                            ? "border-foreground bg-accent/50"
-                            : "border-border hover:bg-accent/50"
+                            ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20"
+                            : "border-border hover:border-primary/30 hover:bg-accent/40"
                         )}
                         onClick={() => setMissionPath("direct")}
                       >
-                        <Sparkles className="h-4 w-4" />
-                        <span className="font-medium">I know my mission</span>
-                        <span className="text-muted-foreground text-[10px]">
-                          Type it directly
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground">
+                          <Sparkles className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">I know my mission</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            Type it directly
+                          </span>
                         </span>
                       </button>
                       <button
                         className={cn(
-                          "flex flex-col items-center gap-1.5 rounded-md border p-3 text-xs transition-colors",
+                          "flex items-start gap-3 rounded-xl border p-4 text-left transition-all",
                           missionPath === "questionnaire"
-                            ? "border-foreground bg-accent/50"
-                            : "border-border hover:bg-accent/50"
+                            ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20"
+                            : "border-border hover:border-primary/30 hover:bg-accent/40"
                         )}
                         onClick={() => setMissionPath("questionnaire")}
                       >
-                        <ListTodo className="h-4 w-4" />
-                        <span className="font-medium">Help me figure it out</span>
-                        <span className="text-muted-foreground text-[10px]">
-                          Answer a few questions
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground">
+                          <ListTodo className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">Help me figure it out</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            Answer a few questions
+                          </span>
                         </span>
                       </button>
                     </div>
@@ -1084,7 +1117,7 @@ export function OnboardingWizard() {
                       <div className="group">
                         <label
                           className={cn(
-                            "text-xs mb-1 block transition-colors",
+                            "mb-1.5 block text-sm font-semibold transition-colors",
                             companyGoal.trim()
                               ? "text-foreground"
                               : "text-muted-foreground group-focus-within:text-foreground"
@@ -1093,8 +1126,8 @@ export function OnboardingWizard() {
                           Mission
                         </label>
                         <textarea
-                          className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 resize-none min-h-[60px]"
-                          placeholder="What is your team trying to achieve?"
+                          className="min-h-[140px] w-full resize-none rounded-xl border border-border bg-background px-4 py-3 text-base outline-none transition-colors placeholder:text-muted-foreground/50 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+                          placeholder="What is your company trying to achieve?"
                           value={companyGoal}
                           onChange={(e) => setCompanyGoal(e.target.value)}
                           autoFocus
@@ -1106,10 +1139,10 @@ export function OnboardingWizard() {
                           <button
                             key={chip}
                             className={cn(
-                              "rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                              "rounded-full border px-3 py-1 text-xs transition-colors",
                               companyGoal === chip
-                                ? "border-foreground bg-accent text-foreground"
-                                : "border-border text-muted-foreground hover:text-foreground hover:border-foreground/50"
+                                ? "border-primary/50 bg-primary/10 text-foreground"
+                                : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
                             )}
                             onClick={() => setCompanyGoal(chip)}
                           >
@@ -1125,7 +1158,7 @@ export function OnboardingWizard() {
                     <div className="space-y-3 animate-in fade-in duration-200">
                       <div className="group">
                         <label className="text-xs text-muted-foreground mb-1 block">
-                          What does your team work on?
+                          What does your company work on?
                         </label>
                         <input
                           className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
@@ -1217,40 +1250,59 @@ export function OnboardingWizard() {
                     className="text-[11px] text-muted-foreground hover:text-foreground transition-colors"
                     onClick={() => setStep(1)}
                   >
-                    ← Change team name
+                    ← Change company name
                   </button>
                 </div>
               )}
 
-              {/* Step 3: Create your team lead — name only (capsule above) */}
+              {/* Step 3: Create your lead agent — fields left, mascot right */}
               {step === 3 && (
-                <div className="space-y-5">
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">
-                      Name
-                    </label>
-                    <input
-                      className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
-                      placeholder="Chief of staff"
-                      value={agentName}
-                      onChange={(e) => setAgentName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && agentName.trim()) {
-                          e.preventDefault();
-                          setStep(4);
-                        }
-                      }}
-                      autoFocus
-                    />
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+                  <div className="space-y-5">
+                    <div>
+                      <label className="mb-1.5 block text-sm font-semibold text-muted-foreground">
+                        Name
+                      </label>
+                      <input
+                        className="h-11 w-full rounded-xl border border-border bg-background px-4 text-base outline-none transition-colors placeholder:text-muted-foreground/50 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+                        placeholder="Chief of staff"
+                        value={agentName}
+                        onChange={(e) => setAgentName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && agentName.trim()) {
+                            e.preventDefault();
+                            setStep(4);
+                          }
+                        }}
+                        autoFocus
+                      />
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        This is the agent that will drive {companyName || "your company"} toward its
+                        mission. You can rename it later.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex justify-center lg:justify-end">
+                    <div className="lg:sticky lg:top-0">
+                      <AgentMascot progress={mascotProgress} />
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* Step 4: Connect a model — adapter + model + env check (capsule above) */}
+              {/* Step 4: Connect a model — adapter + model left, mascot right */}
               {step === 4 && (
-                <div className="space-y-5">
-                  {/* Adapter type radio cards */}
-                  <div>
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+                  <div className="space-y-5">
+                  <div className="rounded-xl border border-border bg-background/50 px-4 py-3">
+                    <p className="text-sm font-semibold">OpenCode Go</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Provider access is configured by the instance environment. Pick the model
+                      your lead agent should run on.
+                    </p>
+                  </div>
+                  {/* Adapter selection is fixed to OpenCode Go for this deployment. */}
+                  <div className="hidden">
                     <label className="text-xs text-muted-foreground mb-2 block">
                       Adapter type
                     </label>
@@ -1369,7 +1421,7 @@ export function OnboardingWizard() {
                   {isLocalAdapter && (
                     <div className="space-y-3">
                       <div>
-                        <label className="text-xs text-muted-foreground mb-1 block">
+                        <label className="mb-1.5 block text-sm font-semibold text-muted-foreground">
                           Model
                         </label>
                         <Popover
@@ -1380,7 +1432,7 @@ export function OnboardingWizard() {
                           }}
                         >
                           <PopoverTrigger asChild>
-                            <button className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-sm hover:bg-accent/50 transition-colors w-full justify-between">
+                            <button className="inline-flex h-11 w-full items-center justify-between gap-1.5 rounded-xl border border-border bg-background px-4 text-base transition-colors hover:bg-accent/50">
                               <span
                                 className={cn(
                                   !model && "text-muted-foreground"
@@ -1469,7 +1521,7 @@ export function OnboardingWizard() {
                   )}
 
                   {isLocalAdapter && (
-                    <div className="space-y-2 rounded-md border border-border p-3">
+                    <div className="hidden space-y-2 rounded-md border border-border p-3">
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <p className="text-xs font-medium">
@@ -1606,6 +1658,12 @@ export function OnboardingWizard() {
                       />
                     </div>
                   )}
+                  </div>
+                  <div className="flex justify-center lg:justify-end">
+                    <div className="lg:sticky lg:top-0">
+                      <AgentMascot progress={mascotProgress} />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1615,7 +1673,7 @@ export function OnboardingWizard() {
                   {/* Review checklist — everything that's now set up */}
                   <div className="space-y-1.5">
                     {[
-                      { label: "Team name", done: Boolean(companyName.trim()) },
+                      { label: "Company name", done: Boolean(companyName.trim()) },
                       { label: "Mission", done: Boolean(companyGoal.trim()) },
                       { label: "Agent created", done: Boolean(createdAgentId) },
                       { label: "Model connected", done: Boolean(createdAgentId) },
@@ -1656,8 +1714,10 @@ export function OnboardingWizard() {
                 </div>
               )}
 
+              </div>
+
               {/* Footer navigation */}
-              <div className="flex items-center justify-between mt-8">
+              <div className="flex shrink-0 items-center justify-between border-t border-border/70 bg-muted/20 px-6 py-4 sm:px-10">
                 <div>
                   {step > 1 && step > (effectiveOnboardingOptions.initialStep ?? 0) && (
                     <Button
@@ -1742,17 +1802,6 @@ export function OnboardingWizard() {
             </div>
           </div>
           )}
-
-          {/* Right half — ASCII art (hidden on mobile, only for the team
-              name + mission steps) */}
-          <div
-            className={cn(
-              "hidden md:block overflow-hidden bg-[#1d1d1d] transition-[width,opacity] duration-500 ease-in-out",
-              step === 1 || step === 2 ? "w-1/2 opacity-100" : "w-0 opacity-0"
-            )}
-          >
-            <AsciiArtAnimation />
-          </div>
         </div>
       </DialogPortal>
     </Dialog>

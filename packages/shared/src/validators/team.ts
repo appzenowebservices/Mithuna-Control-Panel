@@ -1,4 +1,13 @@
 import { z } from "zod";
+import { TEAM_MEMBERSHIP_ROLES } from "../types/team.js";
+
+export const addTeamMemberSchema = z.object({
+  email: z.string().email(),
+  membershipRole: z.enum(TEAM_MEMBERSHIP_ROLES).default("member"),
+  agentIds: z.array(z.string().uuid()).optional().default([]),
+});
+
+export type AddTeamMember = z.infer<typeof addTeamMemberSchema>;
 
 export const createTeamSchema = z.object({
   name: z.string().min(1).max(255),

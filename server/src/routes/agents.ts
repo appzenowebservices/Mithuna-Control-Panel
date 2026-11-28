@@ -46,6 +46,8 @@ import {
   agentService,
   agentInstructionsService,
   agentMemoryService,
+  hindsightService,
+  HindsightError,
   accessService,
   approvalService,
   companySkillService,
@@ -206,6 +208,7 @@ export function agentRoutes(
   const secretsSvc = secretService(db);
   const instructions = agentInstructionsService();
   const memories = agentMemoryService(db);
+  const hindsight = hindsightService();
   const hermesSessions = hermesSessionService(db);
   const companySkills = companySkillService(db);
   const workspaceOperations = workspaceOperationService(db);
@@ -3608,6 +3611,101 @@ ${KG_GENERATED_END}`;
       details: result,
     });
     res.json(result);
+  });
+
+  // ── buddhi / Hindsight memory (read-only mirror of the agent's bank) ──────
+  // Hermes owns retain/recall. These routes let the board and the 3D panel
+  // inspect what the runtime learned without ever writing to the bank.
+  const hindsightUnavailable = (res: Response, err: unknown): void => {
+    const status = err instanceof HindsightError ? (err.status === 404 ? 200 : err.status) : 503;
+    res.status(status).json({
+      provider: "hindsight",
+      error: err instanceof Error ? err.message : String(err),
+      fallback: "unavailable",
+    });
+  };
+
+  router.get("/agents/:id/memory/hindsight", async (req, res) => {
+    const id = req.params.id as string;
+    const existing = await svc.getById(id);
+    if (!existing) {
+      res.status(404).json({ error: "Agent not found" });
+      return;
+    }
+    await assertCanReadAgent(req, existing);
+    const bank = hindsight.bankId(existing.companyId, existing.id);
+    try {
+      const [stats, memories] = await Promise.all([
+        hindsight.stats(bank),
+        hindsight.listMemories(bank, { limit: 25 }),
+      ]);
+      res.json({ provider: "hindsight", bank, stats, memories });
+    } catch (err) {
+      // A bank only exists after the agent's first retained turn.
+      if (err instanceof HindsightError && err.status === 404) {
+        res.json({
+          provider: "hindsight",
+          bank,
+          stats: null,
+          memories: { items: [], total: 0, limit: 25, offset: 0 },
+          status: "empty",
+        });
+        return;
+      }
+      hindsightUnavailable(res, err);
+    }
+  });
+
+  router.get("/agents/:id/memory/hindsight/search", async (req, res) => {
+    const id = req.params.id as string;
+    const existing = await svc.getById(id);
+    if (!existing) {
+      res.status(404).json({ error: "Agent not found" });
+      return;
+    }
+    await assertCanReadAgent(req, existing);
+    const query = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (!query) {
+      res.status(400).json({ error: "Query parameter 'q' is required" });
+      return;
+    }
+    const k = typeof req.query.k === "string" ? Number(req.query.k) : undefined;
+    const bank = hindsight.bankId(existing.companyId, existing.id);
+    try {
+      const result = await hindsight.recall(bank, {
+        query,
+        budget: "mid",
+        ...(Number.isFinite(k) ? { maxTokens: Math.min(Math.max(k as number, 1), 100) * 256 } : {}),
+      });
+      res.json({ provider: "hindsight", bank, ...result });
+    } catch (err) {
+      hindsightUnavailable(res, err);
+    }
+  });
+
+  router.post("/agents/:id/memory/hindsight/reflect", async (req, res) => {
+    const id = req.params.id as string;
+    const existing = await svc.getById(id);
+    if (!existing) {
+      res.status(404).json({ error: "Agent not found" });
+      return;
+    }
+    await assertCanReadAgent(req, existing);
+    const query = typeof req.body?.query === "string" ? req.body.query.trim() : "";
+    if (!query) {
+      res.status(400).json({ error: "Body field 'query' is required" });
+      return;
+    }
+    const bank = hindsight.bankId(existing.companyId, existing.id);
+    try {
+      const result = await hindsight.reflect(bank, {
+        query,
+        context: typeof req.body?.context === "string" ? req.body.context : undefined,
+      });
+      res.json({ provider: "hindsight", bank, result });
+    } catch (err) {
+      hindsightUnavailable(res, err);
+    }
   });
 
   // ── Hermes runtime sessions (durable server-side conversation state) ──

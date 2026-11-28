@@ -1,9 +1,10 @@
 import { Router } from "express";
 import type { Db } from "@paperclipai/db";
-import { createTeamSchema, updateTeamSchema } from "@paperclipai/shared";
+import { addTeamMemberSchema, createTeamSchema, updateTeamSchema } from "@paperclipai/shared";
 import { validate } from "../middleware/validate.js";
+import { logActivity } from "../services/index.js";
 import { teamService } from "../services/teams.js";
-import { assertCompanyAccess } from "./authz.js";
+import { assertCompanyAccess, getActorInfo } from "./authz.js";
 
 export function teamRoutes(db: Db) {
   const router = Router();
@@ -56,6 +57,68 @@ export function teamRoutes(db: Db) {
     await assertCompanyAccess(req, companyId);
     const projects = await teams.listProjectsByTeam(companyId, teamId);
     res.json(projects);
+  });
+
+  router.get("/companies/:companyId/teams/:teamId/members", async (req, res) => {
+    const companyId = req.params.companyId as string;
+    const teamId = req.params.teamId as string;
+    await assertCompanyAccess(req, companyId);
+    res.json(await teams.listMembers(companyId, teamId));
+  });
+
+  router.post(
+    "/companies/:companyId/teams/:teamId/members",
+    validate(addTeamMemberSchema),
+    async (req, res) => {
+      const companyId = req.params.companyId as string;
+      const teamId = req.params.teamId as string;
+      await assertCompanyAccess(req, companyId);
+      const member = await teams.addMember({
+        companyId,
+        teamId,
+        email: req.body.email,
+        membershipRole: req.body.membershipRole,
+        agentIds: req.body.agentIds,
+      });
+      const actor = getActorInfo(req);
+      await logActivity(db, {
+        companyId,
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        agentId: actor.agentId,
+        runId: actor.runId,
+        action: "team.member_added",
+        entityType: "team",
+        entityId: teamId,
+        details: {
+          userId: member.userId,
+          role: member.role,
+          agentIds: member.agents.map((agent) => agent.id),
+        },
+      });
+      res.status(201).json(member);
+    },
+  );
+
+  router.delete("/companies/:companyId/teams/:teamId/members/:userId", async (req, res) => {
+    const companyId = req.params.companyId as string;
+    const teamId = req.params.teamId as string;
+    const userId = req.params.userId as string;
+    await assertCompanyAccess(req, companyId);
+    await teams.removeMember(companyId, teamId, userId);
+    const actor = getActorInfo(req);
+    await logActivity(db, {
+      companyId,
+      actorType: actor.actorType,
+      actorId: actor.actorId,
+      agentId: actor.agentId,
+      runId: actor.runId,
+      action: "team.member_removed",
+      entityType: "team",
+      entityId: teamId,
+      details: { userId },
+    });
+    res.status(204).send();
   });
 
   router.patch("/companies/:companyId/teams/:teamId", validate(updateTeamSchema), async (req, res) => {

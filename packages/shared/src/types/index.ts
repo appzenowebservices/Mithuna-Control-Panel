@@ -1,4 +1,26 @@
-export type { Team } from "./team.js";
+export type { Team, TeamMember, TeamMemberAgent, TeamMembershipRole } from "./team.js";
+export { TEAM_MEMBERSHIP_ROLES } from "./team.js";
+export type {
+  HarnessEdit,
+  HarnessEditStatus,
+  HarnessEvalMetric,
+  HarnessEvalRun,
+  HarnessEvalRunStatus,
+  HarnessEvalSuite,
+  HarnessEvalTask,
+  HarnessEvidence,
+  HarnessOverview,
+  HarnessVersion,
+  HarnessVersionSource,
+  HarnessVersionStatus,
+} from "./harness.js";
+export {
+  HARNESS_EDIT_STATUSES,
+  HARNESS_EVAL_METRICS,
+  HARNESS_EVAL_RUN_STATUSES,
+  HARNESS_VERSION_SOURCES,
+  HARNESS_VERSION_STATUSES,
+} from "./harness.js";
 export type {
   CompanyWorkspace,
   CompanyWorkspaceSourceType,

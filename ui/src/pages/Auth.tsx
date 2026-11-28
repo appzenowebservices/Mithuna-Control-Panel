@@ -6,6 +6,7 @@ import { queryKeys } from "../lib/queryKeys";
 import { getRememberedInvitePath } from "../lib/invite-memory";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { LoadingScreen } from "@/components/LoadingScreen";
 import { healthApi } from "@/api/health";
 import { Sparkles } from "lucide-react";
 
@@ -87,11 +88,7 @@ export function AuthPage() {
   });
 
   if (isSessionLoading) {
-    return (
-      <div className="fixed inset-0 flex items-center justify-center">
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      </div>
-    );
+    return <LoadingScreen label="Checking your session…" />;
   }
 
   return (

@@ -1,4 +1,26 @@
 export {
+  createHarnessEvalSuiteSchema,
+  createHarnessVersionSchema,
+  harnessEditDecisionSchema,
+  harnessEvalTaskSchema,
+  harnessEvidenceSchema,
+  listHarnessEditsQuerySchema,
+  listHarnessVersionsQuerySchema,
+  proposeHarnessEditSchema,
+  recordHarnessEvaluationSchema,
+  snapshotHarnessVersionSchema,
+  type CreateHarnessEvalSuite,
+  type CreateHarnessVersion,
+  type HarnessEditDecision,
+  type HarnessEvidenceInput,
+  type ListHarnessEditsQuery,
+  type ListHarnessVersionsQuery,
+  type ProposeHarnessEdit,
+  type RecordHarnessEvaluation,
+  type SnapshotHarnessVersion,
+} from "./harness.js";
+
+export {
   instanceSettingsSchema,
   instanceGeneralSettingsSchema,
   patchInstanceGeneralSettingsSchema,
@@ -25,9 +47,11 @@ export {
   createCompanySchema,
   updateCompanySchema,
   updateCompanyBrandingSchema,
+  joinCompanyRequestSchema,
   type CreateCompany,
   type UpdateCompany,
   type UpdateCompanyBranding,
+  type JoinCompanyRequest,
 } from "./company.js";
 export {
   environmentDriverSchema,
@@ -581,8 +605,10 @@ export {
 } from "./access.js";
 
 export {
+  addTeamMemberSchema,
   createTeamSchema,
   updateTeamSchema,
+  type AddTeamMember,
   type CreateTeam,
   type UpdateTeam,
 } from "./team.js";

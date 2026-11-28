@@ -1,4 +1,5 @@
 export { companyService } from "./companies.js";
+export { harnessService, hashHarnessConfig, scoreHarnessEval } from "./harness.js";
 export { teamService } from "./teams.js";
 export { teamSkillService } from "./team-skills.js";
 export { companyArtifactsService } from "./company-artifacts.js";
@@ -8,6 +9,14 @@ export { companySkillService } from "./company-skills.js";
 export { agentService, deduplicateAgentName } from "./agents.js";
 export { agentInstructionsService, syncInstructionsBundleConfigFromFilePath } from "./agent-instructions.js";
 export { agentMemoryService, contentHashForMemory, type AgentMemoryService } from "./agent-memories.js";
+export {
+  HindsightError,
+  hindsightService,
+  memoryBankId,
+  resolveHindsightConfig,
+  sanitizeBankSegment,
+  type HindsightService,
+} from "./hindsight.js";
 export {
   KG_GENERATED_END,
   KG_GENERATED_START,

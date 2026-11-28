@@ -44,6 +44,13 @@ export const updateCompanySchema = createCompanySchema
 
 export type UpdateCompany = z.infer<typeof updateCompanySchema>;
 
+export const joinCompanyRequestSchema = z.object({
+  companyId: z.string().uuid(),
+  teamId: z.string().uuid().optional().nullable(),
+});
+
+export type JoinCompanyRequest = z.infer<typeof joinCompanyRequestSchema>;
+
 export const updateCompanyBrandingSchema = z
   .object({
     name: z.string().min(1).optional(),

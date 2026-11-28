@@ -23,6 +23,24 @@ export const companiesApi = {
     budgetMonthlyCents?: number;
   }) =>
     api.post<Company>("/companies", data),
+  selfServe: (data: {
+    name: string;
+    description?: string | null;
+    budgetMonthlyCents?: number;
+  }) =>
+    api.post<Company>("/companies/self-serve", data),
+  lookup: (query: string) =>
+    api.get<Array<Company & { teams: Array<{ id: string; name: string }> }>>(
+      `/companies/lookup?prefix=${encodeURIComponent(query)}`,
+    ),
+  requestJoin: (data: { companyId: string; teamId?: string | null }) =>
+    api.post<{ status: "pending_approval"; companyId: string; companyName: string; teamId: string | null; teamName: string | null }>(
+      "/companies/join-request",
+      data,
+    ),
+  listCompanyRequests: () => api.get<Company[]>("/companies/company-requests"),
+  approveCompanyRequest: (companyId: string) =>
+    api.post<Company>(`/companies/company-requests/${companyId}/approve`, {}),
   update: (
     companyId: string,
     data: Partial<

@@ -10,7 +10,7 @@ export function FrontDoor({ onChoose }: FrontDoorProps) {
     <div className="flex flex-col items-center justify-center min-h-[60vh] px-8">
       <div className="text-center mb-10">
         <h2 className="text-2xl font-bold tracking-tight">
-          Welcome to Paperclip
+          Welcome to Control Plane
         </h2>
         <p className="text-sm text-muted-foreground mt-2">
           How would you like to get started?
@@ -30,9 +30,10 @@ export function FrontDoor({ onChoose }: FrontDoorProps) {
             <Rocket className="h-6 w-6" />
           </div>
           <div>
-            <h3 className="font-semibold text-sm">Build a new team</h3>
+            <h3 className="font-semibold text-sm">Create a new company</h3>
             <p className="text-xs text-muted-foreground mt-1">
-              Begin with a mission, bring on a lead agent, and grow a team of agents to do the work.
+              Start with a mission, create the company workspace, and grow a team of agents to do
+              the work.
             </p>
           </div>
         </button>

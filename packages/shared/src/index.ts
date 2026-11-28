@@ -321,8 +321,13 @@ export {
   validateConfiguredBindMode,
 } from "./network-bind.js";
 
+export { TEAM_MEMBERSHIP_ROLES } from "./types/team.js";
+
 export type {
   Team,
+  TeamMember,
+  TeamMemberAgent,
+  TeamMembershipRole,
   TeamSkillEntry,
   TeamSkillAssignRequest,
   Company,
@@ -964,6 +969,8 @@ export {
   createCompanySchema,
   updateCompanySchema,
   updateCompanyBrandingSchema,
+  joinCompanyRequestSchema,
+  type JoinCompanyRequest,
   feedbackTargetTypeSchema,
   feedbackTraceStatusSchema,
   feedbackVoteValueSchema,
@@ -1388,8 +1395,10 @@ export {
   type CreateIssueStructuredCard,
   createTeamSchema,
   updateTeamSchema,
+  addTeamMemberSchema,
   type CreateTeam,
   type UpdateTeam,
+  type AddTeamMember,
   assignTeamSkillsSchema,
   teamSkillDesiredSkillSchema,
   teamSkillDesiredEntrySchema,
@@ -1525,6 +1534,51 @@ export type {
 } from "./environment-support.js";
 
 export type { AdapterRegistryEntry } from "./types/adapter-registry.js";
+
+export type {
+  HarnessEdit,
+  HarnessEditStatus,
+  HarnessEvalMetric,
+  HarnessEvalRun,
+  HarnessEvalRunStatus,
+  HarnessEvalSuite,
+  HarnessEvalTask,
+  HarnessEvidence,
+  HarnessOverview,
+  HarnessVersion,
+  HarnessVersionSource,
+  HarnessVersionStatus,
+} from "./types/harness.js";
+
+export {
+  HARNESS_EDIT_STATUSES,
+  HARNESS_EVAL_METRICS,
+  HARNESS_EVAL_RUN_STATUSES,
+  HARNESS_VERSION_SOURCES,
+  HARNESS_VERSION_STATUSES,
+} from "./types/harness.js";
+
+export {
+  createHarnessEvalSuiteSchema,
+  createHarnessVersionSchema,
+  harnessEditDecisionSchema,
+  harnessEvalTaskSchema,
+  harnessEvidenceSchema,
+  listHarnessEditsQuerySchema,
+  listHarnessVersionsQuerySchema,
+  proposeHarnessEditSchema,
+  recordHarnessEvaluationSchema,
+  snapshotHarnessVersionSchema,
+  type CreateHarnessEvalSuite,
+  type CreateHarnessVersion,
+  type HarnessEditDecision,
+  type HarnessEvidenceInput,
+  type ListHarnessEditsQuery,
+  type ListHarnessVersionsQuery,
+  type ProposeHarnessEdit,
+  type RecordHarnessEvaluation,
+  type SnapshotHarnessVersion,
+} from "./validators/harness.js";
 
 export {
   adapterRegistryEntrySchema,

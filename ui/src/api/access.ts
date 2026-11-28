@@ -207,6 +207,13 @@ export type AdminUserDirectoryEntry = {
   image: string | null;
   isInstanceAdmin: boolean;
   activeCompanyMembershipCount: number;
+  companies: Array<{
+    id: string;
+    name: string;
+    issuePrefix: string;
+    logoUrl: string | null;
+    brandColor: string | null;
+  }>;
 };
 
 export type UserCompanyAccessEntry = {
@@ -318,6 +325,14 @@ export const accessApi = {
 
   listMembers: (companyId: string) =>
     api.get<CompanyMembersResponse>(`/companies/${companyId}/members`),
+
+  getMyCompanyAccess: (companyId: string) =>
+    api.get<{
+      currentUserRole: HumanCompanyRole | null;
+      canManageMembers: boolean;
+      canInviteUsers: boolean;
+      canApproveJoinRequests: boolean;
+    }>(`/companies/${companyId}/access/me`),
 
   listUserDirectory: (companyId: string) =>
     api.get<CompanyUserDirectoryResponse>(`/companies/${companyId}/user-directory`),

@@ -1,6 +1,16 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
-import { agents, projects as projectsTable, teams as teamsTable } from "@paperclipai/db";
+import {
+  agents,
+  agentMemberships,
+  authUsers,
+  companyMemberships,
+  projects as projectsTable,
+  teamMemberships,
+  teams as teamsTable,
+} from "@paperclipai/db";
+import type { TeamMember, TeamMembershipRole } from "@paperclipai/shared";
+import { conflict, notFound } from "../errors.js";
 
 type TeamRow = typeof teamsTable.$inferSelect;
 
@@ -81,6 +91,227 @@ async getById(id: string): Promise<TeamRow | null> {
           .from(projectsTable)
           .where(and(eq(projectsTable.companyId, companyId), eq(projectsTable.teamId, teamId)))
           .orderBy(projectsTable.createdAt);
+      },
+
+      async listMembers(companyId: string, teamId: string): Promise<TeamMember[]> {
+        const team = await db
+          .select({ id: teamsTable.id, companyId: teamsTable.companyId })
+          .from(teamsTable)
+          .where(eq(teamsTable.id, teamId))
+          .then((rows) => rows[0] ?? null);
+        if (!team || team.companyId !== companyId) return [];
+
+        const members = await db
+          .select({
+            membershipId: teamMemberships.id,
+            userId: authUsers.id,
+            name: authUsers.name,
+            email: authUsers.email,
+            image: authUsers.image,
+            role: teamMemberships.membershipRole,
+            createdAt: teamMemberships.createdAt,
+          })
+          .from(teamMemberships)
+          .innerJoin(authUsers, eq(authUsers.id, teamMemberships.principalId))
+          .where(
+            and(
+              eq(teamMemberships.teamId, teamId),
+              eq(teamMemberships.principalType, "user"),
+              eq(teamMemberships.status, "active"),
+            ),
+          )
+          .orderBy(authUsers.name);
+
+        if (members.length === 0) return [];
+
+        const teamAgents = await db
+          .select({ id: agents.id, name: agents.name })
+          .from(agents)
+          .where(and(eq(agents.companyId, companyId), eq(agents.teamId, teamId)));
+        const agentById = new Map(teamAgents.map((agent) => [agent.id, agent]));
+
+        const operating = await db
+          .select({
+            userId: agentMemberships.userId,
+            agentId: agentMemberships.agentId,
+          })
+          .from(agentMemberships)
+          .where(
+            and(
+              eq(agentMemberships.companyId, companyId),
+              eq(agentMemberships.state, "joined"),
+              inArray(agentMemberships.userId, members.map((member) => member.userId)),
+              inArray(
+                agentMemberships.agentId,
+                teamAgents.length > 0 ? teamAgents.map((agent) => agent.id) : ["00000000-0000-0000-0000-000000000000"],
+              ),
+            ),
+          );
+
+        const agentsByUser = new Map<string, TeamMember["agents"]>();
+        for (const row of operating) {
+          const agent = agentById.get(row.agentId);
+          if (!agent) continue;
+          const list = agentsByUser.get(row.userId) ?? [];
+          list.push({ id: agent.id, name: agent.name });
+          agentsByUser.set(row.userId, list);
+        }
+
+        return members.map((member) => ({
+          membershipId: member.membershipId,
+          userId: member.userId,
+          name: member.name,
+          email: member.email,
+          image: member.image ?? null,
+          role: (member.role || "member") as TeamMembershipRole,
+          agents: agentsByUser.get(member.userId) ?? [],
+          createdAt: member.createdAt,
+        }));
+      },
+
+      async addMember(input: {
+        companyId: string;
+        teamId: string;
+        email: string;
+        membershipRole: TeamMembershipRole;
+        agentIds: string[];
+      }): Promise<TeamMember> {
+        const team = await db
+          .select({ id: teamsTable.id, companyId: teamsTable.companyId })
+          .from(teamsTable)
+          .where(eq(teamsTable.id, input.teamId))
+          .then((rows) => rows[0] ?? null);
+        if (!team || team.companyId !== input.companyId) {
+          throw notFound("Team not found");
+        }
+
+        const email = input.email.trim().toLowerCase();
+        const user = await db
+          .select({ id: authUsers.id, name: authUsers.name, email: authUsers.email })
+          .from(authUsers)
+          .where(sql`lower(${authUsers.email}) = ${email}`)
+          .then((rows) => rows[0] ?? null);
+        if (!user) {
+          throw notFound("No account exists for that email. Ask them to sign up first.");
+        }
+
+        const companyMember = await db
+          .select({ id: companyMemberships.id })
+          .from(companyMemberships)
+          .where(
+            and(
+              eq(companyMemberships.companyId, input.companyId),
+              eq(companyMemberships.principalType, "user"),
+              eq(companyMemberships.principalId, user.id),
+              eq(companyMemberships.status, "active"),
+            ),
+          )
+          .then((rows) => rows[0] ?? null);
+        if (!companyMember) {
+          throw conflict("That user is not an active member of this company.");
+        }
+
+        const now = new Date();
+        await db
+          .insert(teamMemberships)
+          .values({
+            teamId: input.teamId,
+            principalType: "user",
+            principalId: user.id,
+            membershipRole: input.membershipRole,
+            status: "active",
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: [
+              teamMemberships.teamId,
+              teamMemberships.principalType,
+              teamMemberships.principalId,
+            ],
+            set: {
+              membershipRole: input.membershipRole,
+              status: "active",
+              updatedAt: now,
+            },
+          });
+
+        const validAgentIds = input.agentIds.length > 0
+          ? await db
+              .select({ id: agents.id })
+              .from(agents)
+              .where(
+                and(
+                  eq(agents.companyId, input.companyId),
+                  eq(agents.teamId, input.teamId),
+                  inArray(agents.id, input.agentIds),
+                ),
+              )
+              .then((rows) => rows.map((row) => row.id))
+          : [];
+
+        for (const agentId of validAgentIds) {
+          await db
+            .insert(agentMemberships)
+            .values({
+              companyId: input.companyId,
+              agentId,
+              userId: user.id,
+              state: "joined",
+              updatedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [
+                agentMemberships.companyId,
+                agentMemberships.userId,
+                agentMemberships.agentId,
+              ],
+              set: { state: "joined", updatedAt: now },
+            });
+        }
+
+        const members = await this.listMembers(input.companyId, input.teamId);
+        const member = members.find((row) => row.userId === user.id);
+        if (!member) throw conflict("Could not add team member");
+        return member;
+      },
+
+      async removeMember(companyId: string, teamId: string, userId: string): Promise<void> {
+        const team = await db
+          .select({ id: teamsTable.id, companyId: teamsTable.companyId })
+          .from(teamsTable)
+          .where(eq(teamsTable.id, teamId))
+          .then((rows) => rows[0] ?? null);
+        if (!team || team.companyId !== companyId) {
+          throw notFound("Team not found");
+        }
+
+        const teamAgentIds = await db
+          .select({ id: agents.id })
+          .from(agents)
+          .where(and(eq(agents.companyId, companyId), eq(agents.teamId, teamId)))
+          .then((rows) => rows.map((row) => row.id));
+
+        if (teamAgentIds.length > 0) {
+          await db
+            .delete(agentMemberships)
+            .where(
+              and(
+                eq(agentMemberships.companyId, companyId),
+                eq(agentMemberships.userId, userId),
+                inArray(agentMemberships.agentId, teamAgentIds),
+              ),
+            );
+        }
+
+        await db
+          .delete(teamMemberships)
+          .where(
+            and(
+              eq(teamMemberships.teamId, teamId),
+              eq(teamMemberships.principalType, "user"),
+              eq(teamMemberships.principalId, userId),
+            ),
+          );
       },
 
     async create(data: {

@@ -55,6 +55,12 @@ export const queryKeys = {
     detail: (teamId: string) => ["teams", "detail", teamId] as const,
     agents: (teamId: string) => ["teams", teamId, "agents"] as const,
   },
+  harness: {
+    overview: (companyId: string) => ["harness", companyId, "overview"] as const,
+    versions: (companyId: string) => ["harness", companyId, "versions"] as const,
+    edit: (companyId: string, editId: string) =>
+      ["harness", companyId, "edit", editId] as const,
+  },
   issues: {
     list: (companyId: string) => ["issues", companyId] as const,
     mentionPool: (companyId: string) => ["issues", companyId, "mention-pool"] as const,
@@ -202,6 +208,7 @@ export const queryKeys = {
     userCompanyAccess: (userId: string) => ["access", "user-company-access", userId] as const,
     invite: (token: string) => ["access", "invite", token] as const,
     currentBoardAccess: ["access", "current-board-access"] as const,
+    companyAccessMe: (companyId: string) => ["access", "company-access-me", companyId] as const,
   },
   auth: {
     session: ["auth", "session"] as const,

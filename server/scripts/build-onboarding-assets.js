@@ -1,12 +1,11 @@
 import { cpSync, existsSync, mkdirSync } from "fs";
-import { resolve } from "path";
+import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = resolve(__filename, "dirname");
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const sourceDir = resolve(__dirname, "src", "onboarding-assets");
-const targetDir = resolve(__dirname, "dist", "onboarding-assets");
+const sourceDir = resolve(__dirname, "../src/onboarding-assets");
+const targetDir = resolve(__dirname, "../dist/onboarding-assets");
 
 if (existsSync(sourceDir)) {
   mkdirSync(targetDir, { recursive: true });

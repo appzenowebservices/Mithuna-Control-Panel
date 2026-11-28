@@ -1,8 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { Router, type Request } from "express";
-import { and, count as countFn, eq } from "drizzle-orm";
+import { and, count as countFn, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
-import { agents as agentsTable } from "@paperclipai/db";
+import {
+  agents as agentsTable,
+  companies as companiesTable,
+  companyMemberships,
+  teamMemberships,
+  teams as teamsTable,
+} from "@paperclipai/db";
 import {
   DEFAULT_FEEDBACK_DATA_SHARING_TERMS_VERSION,
   companyArtifactsQuerySchema,
@@ -10,13 +16,14 @@ import {
   companyPortabilityImportSchema,
   companyPortabilityPreviewSchema,
   createCompanySchema,
+  joinCompanyRequestSchema,
   feedbackTargetTypeSchema,
   feedbackTraceStatusSchema,
   feedbackVoteValueSchema,
   updateCompanyBrandingSchema,
   updateCompanySchema,
 } from "@paperclipai/shared";
-import { badRequest, forbidden } from "../errors.js";
+import { badRequest, conflict, forbidden, notFound } from "../errors.js";
 import { validate } from "../middleware/validate.js";
 import {
   accessService,
@@ -121,6 +128,176 @@ export function companyRoutes(db: Db, storage?: StorageService) {
     assertCompanyAccess(req, companyId);
     const query = companyArtifactsQuerySchema.parse(req.query);
     res.json(await artifacts.list(companyId, query));
+  });
+
+  // First-time users: find a company by short prefix/name and the departments
+  // they can request to join. Deliberately does not require company membership.
+  router.get("/lookup", async (req, res) => {
+    assertBoard(req);
+    const query = String(req.query.prefix ?? req.query.q ?? "").trim().toLowerCase();
+    if (!query) {
+      res.json([]);
+      return;
+    }
+    const companies = await db
+      .select({
+        id: companiesTable.id,
+        name: companiesTable.name,
+        issuePrefix: companiesTable.issuePrefix,
+        description: companiesTable.description,
+      })
+      .from(companiesTable)
+      .where(
+        and(
+          eq(companiesTable.status, "active"),
+          sql`(lower(${companiesTable.issuePrefix}) = ${query} OR lower(${companiesTable.name}) LIKE ${`%${query}%`})`,
+        ),
+      )
+      .limit(10);
+
+    if (companies.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    const teams = await db
+      .select({ id: teamsTable.id, companyId: teamsTable.companyId, name: teamsTable.name })
+      .from(teamsTable)
+      .where(inArray(teamsTable.companyId, companies.map((company) => company.id)))
+      .orderBy(teamsTable.name);
+
+    res.json(
+      companies.map((company) => ({
+        ...company,
+        teams: teams.filter((team) => team.companyId === company.id),
+      })),
+    );
+  });
+
+  router.post("/join-request", validate(joinCompanyRequestSchema), async (req, res) => {
+    assertBoard(req);
+    if ((req.actor.companyIds?.length ?? 0) > 0) {
+      throw conflict("You already belong to a company.");
+    }
+    const userId = req.actor.userId;
+    if (!userId) throw forbidden("Sign in required");
+
+    const company = await db
+      .select({ id: companiesTable.id, name: companiesTable.name })
+      .from(companiesTable)
+      .where(and(eq(companiesTable.id, req.body.companyId), eq(companiesTable.status, "active")))
+      .then((rows) => rows[0] ?? null);
+    if (!company) throw notFound("Company not found or not active.");
+
+    const teamId = req.body.teamId ?? null;
+    let team: { id: string; name: string } | null = null;
+    if (teamId) {
+      team = await db
+        .select({ id: teamsTable.id, name: teamsTable.name })
+        .from(teamsTable)
+        .where(and(eq(teamsTable.id, teamId), eq(teamsTable.companyId, company.id)))
+        .then((rows) => rows[0] ?? null);
+      if (!team) throw notFound("Team not found in this company.");
+    }
+
+    await access.ensureMembership(company.id, "user", userId, "member", "pending");
+    if (team) {
+      await db
+        .insert(teamMemberships)
+        .values({
+          teamId: team.id,
+          principalType: "user",
+          principalId: userId,
+          membershipRole: "member",
+          status: "active",
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [teamMemberships.teamId, teamMemberships.principalType, teamMemberships.principalId],
+          set: { membershipRole: "member", status: "active", updatedAt: new Date() },
+        });
+    }
+
+    const actor = getActorInfo(req);
+    await logActivity(db, {
+      companyId: company.id,
+      actorType: actor.actorType,
+      actorId: actor.actorId,
+      agentId: actor.agentId,
+      runId: actor.runId,
+      action: "company.join_requested",
+      entityType: "company",
+      entityId: company.id,
+      details: { teamId: team?.id ?? null },
+    });
+
+    res.status(202).json({
+      status: "pending_approval",
+      companyId: company.id,
+      companyName: company.name,
+      teamId: team?.id ?? null,
+      teamName: team?.name ?? null,
+    });
+  });
+
+  // Instance-admin approval queue for self-serve company requests. This is
+  // intentionally separate from company access: a requested company has no
+  // approving owner yet, so it cannot be reached through company-scoped routes.
+  router.get("/company-requests", async (req, res) => {
+    assertBoard(req);
+    assertInstanceAdmin(req);
+    const rows = await db
+      .select({
+        id: companiesTable.id,
+        name: companiesTable.name,
+        issuePrefix: companiesTable.issuePrefix,
+        description: companiesTable.description,
+        status: companiesTable.status,
+        createdAt: companiesTable.createdAt,
+      })
+      .from(companiesTable)
+      .where(eq(companiesTable.status, "requested"))
+      .orderBy(desc(companiesTable.createdAt));
+    res.json(rows);
+  });
+
+  router.post("/company-requests/:companyId/approve", async (req, res) => {
+    assertBoard(req);
+    assertInstanceAdmin(req);
+    const companyId = req.params.companyId as string;
+    const [company] = await db
+      .update(companiesTable)
+      .set({ status: "active", updatedAt: new Date() })
+      .where(and(eq(companiesTable.id, companyId), eq(companiesTable.status, "requested")))
+      .returning();
+    if (!company) throw notFound("Requested company not found.");
+
+    await db
+      .update(companyMemberships)
+      .set({ status: "active", updatedAt: new Date() })
+      .where(
+        and(
+          eq(companyMemberships.companyId, companyId),
+          eq(companyMemberships.principalType, "user"),
+          eq(companyMemberships.membershipRole, "owner"),
+          eq(companyMemberships.status, "pending"),
+        ),
+      );
+
+    const actor = getActorInfo(req);
+    await logActivity(db, {
+      companyId,
+      actorType: actor.actorType,
+      actorId: actor.actorId,
+      agentId: actor.agentId,
+      runId: actor.runId,
+      action: "company.approved",
+      entityType: "company",
+      entityId: companyId,
+      details: { name: company.name },
+    });
+
+    res.json(company);
   });
 
   router.get("/:companyId", async (req, res) => {
@@ -330,6 +507,35 @@ export function companyRoutes(db: Db, storage?: StorageService) {
       );
     }
     res.status(201).json(company);
+  });
+
+  // Public SaaS entry: a signed-in user with no company can create their first
+  // company and become its owner. Users who already belong to a company use the
+  // normal admin/invite paths; this is not a general company-creation bypass.
+  router.post("/self-serve", validate(createCompanySchema), async (req, res) => {
+    assertBoard(req);
+    if ((req.actor.companyIds?.length ?? 0) > 0) {
+      throw conflict("You already belong to a company. Ask its owner to invite you to another.");
+    }
+    const company = await svc.create(req.body);
+    const [requestedCompany] = await db
+      .update(companiesTable)
+      .set({ status: "requested", updatedAt: new Date() })
+      .where(eq(companiesTable.id, company.id))
+      .returning();
+    const ownerPrincipalId = req.actor.userId ?? "local-board";
+    await access.ensureMembership(company.id, "user", ownerPrincipalId, "owner", "pending");
+    await access.ensureRoleDefaultGrants(company.id, ownerPrincipalId, "owner", req.actor.userId ?? null);
+    await logActivity(db, {
+      companyId: company.id,
+      actorType: "user",
+      actorId: req.actor.userId ?? "board",
+      action: "company.requested",
+      entityType: "company",
+      entityId: company.id,
+      details: { name: company.name, selfServe: true },
+    });
+    res.status(202).json(requestedCompany ?? { ...company, status: "requested" });
   });
 
   router.patch("/:companyId", async (req, res) => {

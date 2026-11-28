@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Outlet, useLocation, useNavigate, useNavigationType, useParams } from "@/lib/router";
+import { Outlet, useLocation, useNavigate, useNavigationType, useParams, Link } from "@/lib/router";
+import { ShieldAlert } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { CompanySettingsSidebar } from "./CompanySettingsSidebar";
 import { CompanySettingsNav } from "./access/CompanySettingsNav";
@@ -28,6 +29,7 @@ import { useCompany } from "../context/CompanyContext";
 import { useSidebar } from "../context/SidebarContext";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
 import { useCompanyPageMemory } from "../hooks/useCompanyPageMemory";
+import { useCompanyAccess } from "../hooks/useCompanyAccess";
 import { healthApi } from "../api/health";
 import { instanceSettingsApi } from "../api/instanceSettings";
 import { shouldSyncCompanySelectionFromRoute } from "../lib/company-selection";
@@ -48,6 +50,30 @@ function getCompanyRouteSegment(pathname: string, companyPrefix: string | undefi
   if (segments.length < 2) return null;
   if (segments[0]?.toUpperCase() !== companyPrefix.toUpperCase()) return null;
   return segments[1]?.toLowerCase() ?? null;
+}
+
+function InstanceAdminRequired() {
+  return (
+    <div className="mx-auto flex max-w-xl flex-col items-start gap-3 py-10">
+      <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground">
+        <ShieldAlert className="size-5" />
+      </div>
+      <h1 className="text-lg font-semibold">Instance administrator access required</h1>
+      <p className="text-sm text-muted-foreground">
+        These settings control the whole Mithuna instance. Your account is a company member,
+        not an instance administrator.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        Ask an instance administrator to grant access, or continue working inside your company.
+      </p>
+      <Link
+        to="/company/settings"
+        className="mt-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+      >
+        Back to company settings
+      </Link>
+    </div>
+  );
 }
 
 export function Layout() {
@@ -76,8 +102,12 @@ export function Layout() {
     companyPrefix,
     pluginRoutePath: matchedPluginRoutePath,
   } = useParams<{ companyPrefix: string; pluginRoutePath?: string }>();
+  const { isInstanceAdmin } = useCompanyAccess(selectedCompanyId);
   const navigate = useNavigate();
   const location = useLocation();
+  const isInstanceSettingsRoute =
+    location.pathname.includes("/company/settings/instance") &&
+    !location.pathname.endsWith("/instance/profile");
   const navigationType = useNavigationType();
   const isCompanySettingsRoute = location.pathname.includes("/company/settings");
   // The Skills Store renders its own secondary (category) sidebar, so the main
@@ -572,7 +602,11 @@ export function Layout() {
                 />
               ) : (
                 <RouteErrorBoundary>
-                  <Outlet />
+                  {isInstanceSettingsRoute && !isInstanceAdmin ? (
+                    <InstanceAdminRequired />
+                  ) : (
+                    <Outlet />
+                  )}
                 </RouteErrorBoundary>
               )}
             </main>

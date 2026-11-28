@@ -301,7 +301,7 @@ export function SidebarCompanyMenu({
           disabled={isEditingOrder}
         >
           <Plus className="size-4" />
-          <span>Create new team...</span>
+          <span>Create new company…</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild disabled={isEditingOrder}>

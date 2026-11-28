@@ -4,7 +4,7 @@ import {
   HUMAN_COMPANY_MEMBERSHIP_ROLE_LABELS,
   type Agent,
 } from "@paperclipai/shared";
-import { Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Clock3, Pencil, Search, Shield, Trash2, UserRound, Users } from "lucide-react";
 import { accessApi, type CompanyMember } from "@/api/access";
 import { agentsApi } from "@/api/agents";
 import { ApiError } from "@/api/client";
@@ -15,15 +15,14 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { useCompany } from "@/context/CompanyContext";
 import { useToast } from "@/context/ToastContext";
 import { Link, Navigate } from "@/lib/router";
 import { queryKeys } from "@/lib/queryKeys";
+import { cn } from "@/lib/utils";
 import { usePluginSlots } from "@/plugins/slots";
 
 const reassignmentIssueStatuses = "backlog,todo,in_progress,in_review,blocked,failed,timed_out";
@@ -39,6 +38,7 @@ export function CompanyAccess() {
   const [reassignmentTarget, setReassignmentTarget] = useState<string>("__unassigned");
   const [draftRole, setDraftRole] = useState<CompanyMember["membershipRole"]>(null);
   const [draftStatus, setDraftStatus] = useState<EditableMemberStatus>("active");
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     setBreadcrumbs([
@@ -52,6 +52,7 @@ export function CompanyAccess() {
     queryKey: queryKeys.access.companyMembers(selectedCompanyId ?? ""),
     queryFn: () => accessApi.listMembers(selectedCompanyId!),
     enabled: !!selectedCompanyId,
+    retry: false,
   });
 
   const agentsQuery = useQuery({
@@ -209,12 +210,34 @@ export function CompanyAccess() {
   }
 
   if (membersQuery.error) {
+    if (membersQuery.error instanceof ApiError && membersQuery.error.status === 403) {
+      return (
+        <div className="mx-auto flex max-w-xl flex-col items-start gap-3 py-10">
+          <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground">
+            <Shield className="size-5" />
+          </div>
+          <h1 className="text-lg font-semibold">Owner or admin access required</h1>
+          <p className="text-sm text-muted-foreground">
+            Company members can work on tasks and agents, but only a company owner or admin
+            can view and manage the member list.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Ask a company owner to upgrade your role if you need to invite people or manage
+            access.
+          </p>
+          <Link
+            to="/company/settings"
+            className="mt-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Back to company settings
+          </Link>
+        </div>
+      );
+    }
     const message =
-      membersQuery.error instanceof ApiError && membersQuery.error.status === 403
-        ? "You do not have permission to manage company members."
-        : membersQuery.error instanceof Error
-          ? membersQuery.error.message
-          : "Failed to load company members.";
+      membersQuery.error instanceof Error
+        ? membersQuery.error.message
+        : "Failed to load company members.";
     return <div className="text-sm text-destructive">{message}</div>;
   }
 
@@ -232,188 +255,223 @@ export function CompanyAccess() {
   );
   const activeReassignmentAgents = (agentsQuery.data ?? []).filter(isAssignableAgent);
   const assignedIssues = assignedIssuesQuery.data ?? [];
+  const activeMemberCount = members.filter((member) => member.status === "active").length;
+  const needle = search.trim().toLowerCase();
+  const visibleMembers = needle
+    ? members.filter((member) =>
+        `${member.user?.name ?? ""} ${member.user?.email ?? ""} ${member.principalId}`
+          .toLowerCase()
+          .includes(needle),
+      )
+    : members;
 
   return (
-    <div className="max-w-6xl space-y-8">
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-lg font-semibold">Company Members</h1>
+    <div className="flex flex-col gap-5">
+      <div className="flex items-start gap-4">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50 text-muted-foreground">
+          <Users className="size-5" />
         </div>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          Manage the people who can work in {selectedCompany?.name}. Members can collaborate across the company by default.
-        </p>
-        <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-          Core keeps this page focused on membership, invite approvals, and safe member removal.
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">Company Members</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage the people who can work in {selectedCompany?.name}. Everyone here collaborates
+            across the company by default.
+          </p>
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+          <span className="font-black tabular-nums text-foreground">{members.length}</span> members
+        </span>
+        <span className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+          <span className="font-black tabular-nums text-foreground">{activeMemberCount}</span> active
+        </span>
+        <span className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+          <span className="font-black tabular-nums text-foreground">{pendingHumanJoinRequests.length}</span> pending
+        </span>
+      </div>
+
       {access && !access.currentUserRole && (
-        <div className="rounded-xl border border-amber-500/40 px-4 py-3 text-sm text-amber-200">
-          This account can manage access here through instance-admin privileges, but it does not currently hold an active company membership.
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800">
+          This account can manage access here through instance-admin privileges, but it does not
+          hold an active company membership.
         </div>
       )}
 
-      <section className="space-y-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Humans</h2>
+      {access?.canApproveJoinRequests && pendingHumanJoinRequests.length > 0 ? (
+        <section className="rounded-2xl border border-border bg-card shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-5 py-3">
+            <div className="flex items-center gap-2">
+              <Clock3 className="size-4 text-muted-foreground" />
+              <h2 className="text-sm font-semibold">Pending joins</h2>
+            </div>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+              {pendingHumanJoinRequests.length} pending
+            </span>
           </div>
-          <p className="max-w-3xl text-sm text-muted-foreground">
-            Manage human company memberships and status here.
-          </p>
+          <div className="divide-y divide-border/70">
+            {pendingHumanJoinRequests.map((request) => (
+              <PendingJoinRequestCard
+                key={request.id}
+                avatarImage={request.requesterUser?.image}
+                title={
+                  request.requesterUser?.name ||
+                  request.requestEmailSnapshot ||
+                  request.requestingUserId ||
+                  "Unknown human requester"
+                }
+                subtitle={
+                  request.requesterUser?.email ||
+                  request.requestEmailSnapshot ||
+                  request.requestingUserId ||
+                  "No email available"
+                }
+                context={
+                  request.invite
+                    ? `${request.invite.allowedJoinTypes} join invite${request.invite.humanRole ? ` · default role ${request.invite.humanRole}` : ""}`
+                    : "Invite metadata unavailable"
+                }
+                detail={`Submitted ${new Date(request.createdAt).toLocaleString()}`}
+                approveLabel="Approve"
+                rejectLabel="Reject"
+                disabled={joinRequestActionPending}
+                onApprove={() => approveJoinRequestMutation.mutate(request.id)}
+                onReject={() => rejectJoinRequestMutation.mutate(request.id)}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">Humans</h2>
+            <p className="text-xs text-muted-foreground">Company memberships and status.</p>
+          </div>
+          <label className="relative block w-full max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              className="h-9 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search members"
+            />
+          </label>
         </div>
 
-        {access?.canApproveJoinRequests && pendingHumanJoinRequests.length > 0 ? (
-          <div className="space-y-3 rounded-xl border border-border px-4 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold">Pending human joins</h3>
-                <p className="text-sm text-muted-foreground">
-                  Review pending join requests before they become active company members.
-                </p>
-              </div>
-              <Badge variant="outline">{pendingHumanJoinRequests.length} pending</Badge>
-            </div>
-            <div className="space-y-3">
-              {pendingHumanJoinRequests.map((request) => (
-                <PendingJoinRequestCard
-                  key={request.id}
-                  title={
-                    request.requesterUser?.name ||
-                    request.requestEmailSnapshot ||
-                    request.requestingUserId ||
-                    "Unknown human requester"
-                  }
-                  subtitle={
-                    request.requesterUser?.email ||
-                    request.requestEmailSnapshot ||
-                    request.requestingUserId ||
-                    "No email available"
-                  }
-                  context={
-                    request.invite
-                      ? `${request.invite.allowedJoinTypes} join invite${request.invite.humanRole ? ` • default role ${request.invite.humanRole}` : ""}`
-                      : "Invite metadata unavailable"
-                  }
-                  detail={`Submitted ${new Date(request.createdAt).toLocaleString()}`}
-                  approveLabel="Approve human"
-                  rejectLabel="Reject human"
-                  disabled={joinRequestActionPending}
-                  onApprove={() => approveJoinRequestMutation.mutate(request.id)}
-                  onReject={() => rejectJoinRequestMutation.mutate(request.id)}
-                />
-              ))}
-            </div>
+        {visibleMembers.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border px-5 py-12 text-center">
+            <UserRound className="mx-auto size-5 text-muted-foreground" />
+            <p className="mt-2 text-sm font-medium">
+              {members.length === 0 ? "No members yet" : "No members match that search"}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {members.length === 0
+                ? "Invite people from the Invites page or the Instance Access screen."
+                : "Try a different name or email."}
+            </p>
           </div>
-        ) : null}
-
-        <div className="overflow-hidden rounded-xl border border-border">
-          <div className="grid grid-cols-[minmax(0,1.5fr)_120px_120px_180px] gap-3 border-b border-border px-4 py-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <div>User account</div>
-            <div>Role</div>
-            <div>Status</div>
-            <div className="text-right">Action</div>
-          </div>
-          {members.length === 0 ? (
-            <div className="px-4 py-8 text-sm text-muted-foreground">No user memberships found for this company yet.</div>
-          ) : (
-            members.map((member) => {
+        ) : (
+          <div className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+            {visibleMembers.map((member) => {
               const removalReason = member.removal?.reason ?? null;
               const canArchive = member.removal?.canArchive ?? true;
+              const label = member.user?.name?.trim() || member.user?.email || member.principalId;
               return (
-                <div
-                  key={member.id}
-                  className="grid grid-cols-[minmax(0,1.5fr)_120px_120px_180px] gap-3 border-b border-border px-4 py-3 last:border-b-0"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-medium">{member.user?.name?.trim() || member.user?.email || member.principalId}</div>
-                    <div className="truncate text-xs text-muted-foreground">{member.user?.email || member.principalId}</div>
+                <div key={member.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                  <UserAvatar
+                    image={member.user?.image}
+                    label={label}
+                    className="size-8 text-[10px]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-semibold">{label}</span>
+                      <span className={cnBadge(member.status)}>{member.status.replace("_", " ")}</span>
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {member.user?.email || member.principalId}
+                      {removalReason ? <span className="ml-1.5 text-muted-foreground/80">· {removalReason}</span> : null}
+                    </div>
                   </div>
-                  <div className="text-sm">
+                  <span className="shrink-0 rounded-full border border-border bg-background/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
                     {member.membershipRole
                       ? HUMAN_COMPANY_MEMBERSHIP_ROLE_LABELS[member.membershipRole]
                       : "Unset"}
-                  </div>
-                  <div>
-                    <Badge variant={member.status === "active" ? "secondary" : member.status === "suspended" ? "destructive" : "outline"}>
-                      {member.status.replace("_", " ")}
-                    </Badge>
-                  </div>
-                  <div className="space-y-1 text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button size="sm" variant="outline" onClick={() => setEditingMemberId(member.id)}>
-                        Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setRemovingMemberId(member.id)}
-                        disabled={!canArchive}
-                        title={removalReason ?? undefined}
-                      >
-                        <Trash2 className="mr-1 h-3.5 w-3.5" />
-                        Remove
-                      </Button>
-                    </div>
-                    {removalReason ? (
-                      <div className="text-xs text-muted-foreground">{removalReason}</div>
-                    ) : null}
+                  </span>
+                  <div className="flex shrink-0 gap-1.5">
+                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setEditingMemberId(member.id)}>
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setRemovingMemberId(member.id)}
+                      disabled={!canArchive}
+                      title={removalReason ?? undefined}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
                   </div>
                 </div>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
       </section>
 
       <Dialog open={!!editingMember} onOpenChange={(open) => !open && setEditingMemberId(null)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit member</DialogTitle>
-            <DialogDescription>
-              Update company role and membership status for {editingMember?.user?.name || editingMember?.user?.email || editingMember?.principalId}.
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="max-w-lg gap-0 overflow-hidden rounded-2xl p-0">
+          <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4 pr-12">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50 text-muted-foreground">
+              <Pencil className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-base font-semibold">Edit member</DialogTitle>
+              <DialogDescription className="mt-0.5 truncate text-xs">
+                {editingMember?.user?.name || editingMember?.user?.email || editingMember?.principalId}
+              </DialogDescription>
+            </div>
+          </div>
           {editingMember && (
-            <div className="space-y-5">
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-2 text-sm">
-                  <span className="font-medium">Company role</span>
-                  <select
-                    className="w-full rounded-md border border-border bg-background px-3 py-2"
-                    value={draftRole ?? ""}
-                    onChange={(event) =>
-                      setDraftRole((event.target.value || null) as CompanyMember["membershipRole"])
-                    }
-                  >
-                    <option value="">Unset</option>
-                    {Object.entries(HUMAN_COMPANY_MEMBERSHIP_ROLE_LABELS).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-2 text-sm">
-                  <span className="font-medium">Membership status</span>
-                  <select
-                    className="w-full rounded-md border border-border bg-background px-3 py-2"
-                    value={draftStatus}
-                    onChange={(event) =>
-                      setDraftStatus(event.target.value as EditableMemberStatus)
-                    }
-                  >
-                    <option value="active">Active</option>
-                    <option value="pending">Pending</option>
-                    <option value="suspended">Suspended</option>
-                  </select>
-                </label>
-              </div>
+            <div className="grid gap-4 px-5 py-5 sm:grid-cols-2">
+              <label className="space-y-1.5 text-sm">
+                <span className="text-xs font-semibold text-muted-foreground">Company role</span>
+                <select
+                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+                  value={draftRole ?? ""}
+                  onChange={(event) =>
+                    setDraftRole((event.target.value || null) as CompanyMember["membershipRole"])
+                  }
+                >
+                  <option value="">Unset</option>
+                  {Object.entries(HUMAN_COMPANY_MEMBERSHIP_ROLE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5 text-sm">
+                <span className="text-xs font-semibold text-muted-foreground">Membership status</span>
+                <select
+                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+                  value={draftStatus}
+                  onChange={(event) =>
+                    setDraftStatus(event.target.value as EditableMemberStatus)
+                  }
+                >
+                  <option value="active">Active</option>
+                  <option value="pending">Pending</option>
+                  <option value="suspended">Suspended</option>
+                </select>
+              </label>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="border-t border-border/70 bg-muted/30 px-5 py-3">
             <Button variant="outline" onClick={() => setEditingMemberId(null)}>
               Cancel
             </Button>
@@ -435,30 +493,45 @@ export function CompanyAccess() {
       </Dialog>
 
       <Dialog open={!!removingMember} onOpenChange={(open) => !open && setRemovingMemberId(null)}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Remove member</DialogTitle>
-            <DialogDescription>
-              Archive {memberDisplayName(removingMember)} and move active assignments before hiding this user from assignment fields.
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="max-w-xl gap-0 overflow-hidden rounded-2xl p-0">
+          <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4 pr-12">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-destructive/25 bg-destructive/10 text-destructive">
+              <Trash2 className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-base font-semibold">Remove member</DialogTitle>
+              <DialogDescription className="mt-0.5 text-xs">
+                Archive this person and move their active assignments before hiding them from
+                assignment fields.
+              </DialogDescription>
+            </div>
+          </div>
           {removingMember && (
-            <div className="space-y-5">
-              <div className="rounded-lg border border-border px-3 py-3">
-                <div className="text-sm font-medium">{memberDisplayName(removingMember)}</div>
-                <div className="text-sm text-muted-foreground">{removingMember.user?.email || removingMember.principalId}</div>
-                <div className="mt-2 text-sm text-muted-foreground">
-                  {assignedIssuesQuery.isLoading
-                    ? "Checking assigned tasks..."
-                    : `${assignedIssues.length} open assigned task${assignedIssues.length === 1 ? "" : "s"}`}
+            <div className="space-y-4 px-5 py-5">
+              <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-background/50 px-3 py-2.5">
+                <UserAvatar
+                  image={removingMember.user?.image}
+                  label={memberDisplayName(removingMember)}
+                  className="size-8 text-[10px]"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{memberDisplayName(removingMember)}</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {removingMember.user?.email || removingMember.principalId}
+                  </div>
                 </div>
+                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                  {assignedIssuesQuery.isLoading
+                    ? "Checking…"
+                    : `${assignedIssues.length} task${assignedIssues.length === 1 ? "" : "s"}`}
+                </span>
               </div>
 
               {assignedIssues.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="text-sm font-medium">Task reassignment</div>
+                  <div className="text-xs font-semibold text-muted-foreground">Task reassignment</div>
                   <select
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
                     value={reassignmentTarget}
                     onChange={(event) => setReassignmentTarget(event.target.value)}
                   >
@@ -482,9 +555,9 @@ export function CompanyAccess() {
                       </optgroup>
                     ) : null}
                   </select>
-                  <div className="max-h-36 overflow-auto rounded-lg border border-border">
+                  <div className="max-h-36 overflow-auto rounded-xl border border-border/70">
                     {assignedIssues.slice(0, 6).map((issue) => (
-                      <div key={issue.id} className="border-b border-border px-3 py-2 text-sm last:border-b-0">
+                      <div key={issue.id} className="border-b border-border/70 px-3 py-2 text-sm last:border-b-0">
                         <div className="font-medium">{issue.identifier ?? issue.id.slice(0, 8)}</div>
                         <div className="truncate text-muted-foreground">{issue.title}</div>
                       </div>
@@ -499,7 +572,7 @@ export function CompanyAccess() {
               ) : null}
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="border-t border-border/70 bg-muted/30 px-5 py-3">
             <Button variant="outline" onClick={() => setRemovingMemberId(null)}>
               Cancel
             </Button>
@@ -588,6 +661,52 @@ function memberDisplayName(member: CompanyMember | null) {
   return member.user?.name?.trim() || member.user?.email || member.principalId;
 }
 
+function initials(value: string | null | undefined) {
+  const text = value?.trim() || "U";
+  const parts = text.split(/\s+/).filter(Boolean);
+  if (parts.length > 1) return `${parts[0]?.[0] ?? ""}${parts[parts.length - 1]?.[0] ?? ""}`.toUpperCase();
+  return text.slice(0, 2).toUpperCase();
+}
+
+function UserAvatar({
+  image,
+  label,
+  className,
+}: {
+  image: string | null | undefined;
+  label: string;
+  className: string;
+}) {
+  if (image) {
+    return (
+      <img
+        src={image}
+        alt=""
+        referrerPolicy="no-referrer"
+        className={cn("shrink-0 rounded-full border border-border object-cover", className)}
+      />
+    );
+  }
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full border border-border bg-muted/60 font-bold uppercase text-muted-foreground",
+        className,
+      )}
+    >
+      {initials(label)}
+    </span>
+  );
+}
+
+function cnBadge(status: CompanyMember["status"]) {
+  const base =
+    "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide";
+  if (status === "active") return `${base} bg-emerald-500/10 text-emerald-700`;
+  if (status === "suspended") return `${base} bg-destructive/10 text-destructive`;
+  return `${base} bg-muted text-muted-foreground`;
+}
+
 function isAssignableAgent(agent: Agent) {
   return agent.status !== "terminated" && agent.status !== "pending_approval";
 }
@@ -597,6 +716,7 @@ function isEditableMemberStatus(status: CompanyMember["status"]): status is Edit
 }
 
 function PendingJoinRequestCard({
+  avatarImage,
   title,
   subtitle,
   context,
@@ -608,6 +728,7 @@ function PendingJoinRequestCard({
   onApprove,
   onReject,
 }: {
+  avatarImage?: string | null;
   title: string;
   subtitle: string;
   context: string;
@@ -620,25 +741,23 @@ function PendingJoinRequestCard({
   onReject: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-border px-4 py-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
-          <div>
-            <div className="font-medium">{title}</div>
-            <div className="text-sm text-muted-foreground">{subtitle}</div>
-          </div>
-          <div className="text-sm text-muted-foreground">{context}</div>
-          <div className="text-sm text-muted-foreground">{detail}</div>
-          {detailSecondary ? <div className="text-sm text-muted-foreground">{detailSecondary}</div> : null}
+    <div className="flex flex-wrap items-center gap-3 px-5 py-3">
+      <UserAvatar image={avatarImage} label={title} className="size-8 text-[10px]" />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="truncate text-sm font-semibold">{title}</div>
+        <div className="truncate text-xs text-muted-foreground">{subtitle}</div>
+        <div className="truncate text-[11px] text-muted-foreground">
+          {context} · {detail}
+          {detailSecondary ? ` · ${detailSecondary}` : ""}
         </div>
-        <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={onReject} disabled={disabled}>
-            {rejectLabel}
-          </Button>
-          <Button type="button" onClick={onApprove} disabled={disabled}>
-            {approveLabel}
-          </Button>
-        </div>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={onReject} disabled={disabled}>
+          {rejectLabel}
+        </Button>
+        <Button type="button" size="sm" onClick={onApprove} disabled={disabled}>
+          {approveLabel}
+        </Button>
       </div>
     </div>
   );

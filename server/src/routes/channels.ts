@@ -84,6 +84,24 @@ function loadChannelAliases(): Record<string, Record<string, string>> {
   return {};
 }
 
+function loadGatewayPlatformState(): Map<string, { state: string; error?: string | null }> {
+  const map = new Map<string, { state: string; error?: string | null }>();
+  for (const base of getHermesHomeCandidates()) {
+    const data = readJsonFileSafe(path.join(base, "gateway_state.json")) as {
+      platforms?: Record<string, { state?: string; error_message?: string | null }>;
+    } | null;
+    if (data?.platforms) {
+      for (const [name, value] of Object.entries(data.platforms)) {
+        if (value && typeof value.state === "string") {
+          map.set(name.toLowerCase(), { state: value.state, error: value.error_message ?? null });
+        }
+      }
+      return map;
+    }
+  }
+  return map;
+}
+
 function loadGatewayPlatformMeta(): Map<string, { enabled?: boolean; extra?: Record<string, unknown> }> {
   const meta = new Map<string, { enabled?: boolean; extra?: Record<string, unknown> }>();
   for (const base of getHermesHomeCandidates()) {
@@ -189,6 +207,7 @@ function buildPlatformsView(
   directory: { updatedAt: string | null; platforms: Record<string, unknown[]> },
   gatewayMeta: Map<string, { enabled?: boolean; extra?: Record<string, unknown> }>,
   pluginPlatforms: Array<{ name: string; label: string }>,
+  gatewayState: Map<string, { state: string; error?: string | null }>,
 ) {
   const allDefs = [
     ...BUILTIN_PLATFORMS.map((p) => ({ ...p, source: "builtin" as const })),
@@ -216,10 +235,15 @@ function buildPlatformsView(
       const channelsRaw = directory.platforms[def.name] ?? [];
       const channels = Array.isArray(channelsRaw) ? channelsRaw : [];
       const meta = gatewayMeta.get(def.name);
-      // Heuristic status: if enabled === false → disabled; else if channels present → connected-ish; else unknown
+      const runtime = gatewayState.get(def.name);
+      // Status precedence: explicit disable → runtime connected → directory channels →
+      // configured-but-empty. The gateway state matters because DM-only platforms
+      // (Telegram) have no channel_directory entries while still being online.
       let status: "connected" | "disabled" | "not_configured" | "unknown" = "unknown";
       if (meta?.enabled === false) status = "disabled";
+      else if (runtime?.state === "connected") status = "connected";
       else if (channels.length > 0) status = "connected";
+      else if (runtime?.state === "error") status = "unknown";
       else if (meta?.enabled === true) status = "not_configured";
       else if (channels.length === 0) status = "not_configured";
 
@@ -231,6 +255,8 @@ function buildPlatformsView(
         enabled: meta?.enabled ?? null,
         channelCount: channels.length,
         status,
+        gatewayState: runtime?.state ?? null,
+        gatewayError: runtime?.error ?? null,
         channels: channels.slice(0, 200), // cap for read-only view
       };
     });
@@ -250,8 +276,9 @@ export function channelRoutes(_db: Db) {
     const directory = loadDirectory();
     const aliases = loadChannelAliases();
     const gatewayMeta = loadGatewayPlatformMeta();
+    const gatewayState = loadGatewayPlatformState();
     const pluginPlatforms = discoverPluginPlatforms();
-    const platforms = buildPlatformsView(directory, gatewayMeta, pluginPlatforms);
+    const platforms = buildPlatformsView(directory, gatewayMeta, pluginPlatforms, gatewayState);
 
     const totalChannels = platforms.reduce((acc, p) => acc + p.channelCount, 0);
     const connectedCount = platforms.filter((p) => p.status === "connected").length;
@@ -279,13 +306,14 @@ export function channelRoutes(_db: Db) {
 
     const directory = loadDirectory();
     const channelsRaw = directory.platforms[platform] ?? null;
-    if (channelsRaw === null || channelsRaw === undefined) {
+    const gatewayMeta = loadGatewayPlatformMeta();
+    const gatewayState = loadGatewayPlatformState();
+    if ((channelsRaw === null || channelsRaw === undefined) && !gatewayState.has(platform)) {
       res.status(404).json({ error: `Platform not found or no channels: ${platform}` });
       return;
     }
-    const gatewayMeta = loadGatewayPlatformMeta();
     const pluginPlatforms = discoverPluginPlatforms();
-    const platformsView = buildPlatformsView(directory, gatewayMeta, pluginPlatforms);
+    const platformsView = buildPlatformsView(directory, gatewayMeta, pluginPlatforms, gatewayState);
     const meta = platformsView.find((p) => p.name === platform) ?? null;
     res.json({
       companyId,

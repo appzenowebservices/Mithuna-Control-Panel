@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { buildOpenCodeModelProfiles, DEFAULT_OPENCODE_CHEAP_MODEL } from "./index.js";
 
 describe("buildOpenCodeModelProfiles cheap lane", () => {
-  it("defaults to the upstream Codex mini model with variant low", () => {
+  it("defaults to the configured gateway model without a variant", () => {
     const [cheap] = buildOpenCodeModelProfiles({});
     expect(cheap.key).toBe("cheap");
-    expect(cheap.adapterConfig).toEqual({ model: DEFAULT_OPENCODE_CHEAP_MODEL, variant: "low" });
+    expect(cheap.adapterConfig).toEqual({ model: DEFAULT_OPENCODE_CHEAP_MODEL });
   });
 
   it("uses PAPERCLIP_OPENCODE_CHEAP_MODEL when set (no variant, gateway models may not support it)", () => {

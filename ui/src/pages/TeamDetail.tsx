@@ -14,8 +14,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { formatDate } from "@/lib/utils";
-import { Users, Edit3, Trash2, Calendar, Palette, User, Hash, FileText } from "lucide-react";
-import type { Team, TeamSkillEntry } from "@paperclipai/shared";
+import { Users, Edit3, Trash2, Calendar, Palette, User, Hash, FileText, UserPlus } from "lucide-react";
+import type { Team, TeamMembershipRole, TeamSkillEntry } from "@paperclipai/shared";
 import { useMemo, useState, useEffect } from "react";
 import { PageHeader, GlassCard, SectionHeader, MetaPill } from "@/components/design-system";
 
@@ -35,6 +35,12 @@ export function TeamDetail() {
   const { data: teamAgents } = useQuery({
     queryKey: queryKeys.teams.agents(teamId!),
     queryFn: () => teamsApi.listAgents(selectedCompanyId!, teamId!),
+    enabled: !!selectedCompanyId && !!teamId,
+  });
+
+  const { data: teamMembers = [] } = useQuery({
+    queryKey: ["teams", teamId!, "members", selectedCompanyId!],
+    queryFn: () => teamsApi.listMembers(selectedCompanyId!, teamId!),
     enabled: !!selectedCompanyId && !!teamId,
   });
 
@@ -75,6 +81,10 @@ export function TeamDetail() {
   const [color, setColor] = useState(team?.color ?? "");
   const [metadata, setMetadata] = useState<string>("");
   const [saving, setSaving] = useState(false);
+  const [memberEmail, setMemberEmail] = useState("");
+  const [memberRole, setMemberRole] = useState<TeamMembershipRole>("member");
+  const [memberAgentId, setMemberAgentId] = useState("");
+  const [memberError, setMemberError] = useState<string | null>(null);
 
   useEffect(() => {
     if (team) {
@@ -133,6 +143,37 @@ export function TeamDetail() {
     }
     assignTeamSkills.mutate(Array.from(nextKeys));
   };
+
+  const addMember = useMutation({
+    mutationFn: () =>
+      teamsApi.addMember(selectedCompanyId!, teamId!, {
+        email: memberEmail.trim(),
+        membershipRole: memberRole,
+        agentIds: memberAgentId ? [memberAgentId] : [],
+      }),
+    onSuccess: (member) => {
+      setMemberEmail("");
+      setMemberAgentId("");
+      setMemberRole("member");
+      setMemberError(null);
+      queryClient.invalidateQueries({ queryKey: ["teams", teamId!, "members", selectedCompanyId!] });
+      pushToast({ title: `${member.name} added to the team`, tone: "success" });
+    },
+    onError: (err: Error) => {
+      setMemberError(err.message);
+    },
+  });
+
+  const removeMember = useMutation({
+    mutationFn: (userId: string) => teamsApi.removeMember(selectedCompanyId!, teamId!, userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["teams", teamId!, "members", selectedCompanyId!] });
+      pushToast({ title: "Team member removed", tone: "success" });
+    },
+    onError: (err: Error) => {
+      setMemberError(err.message);
+    },
+  });
 
   const { setBreadcrumbs } = useBreadcrumbs();
 
@@ -431,6 +472,106 @@ export function TeamDetail() {
             ) : (
               <span className="mt-5 block text-sm text-muted-foreground">No company skills available</span>
             )}
+          </GlassCard>
+
+          <GlassCard className="p-6">
+            <SectionHeader icon={Users} title="Team Members" count={teamMembers.length} countLabel="member" />
+            {teamMembers.length > 0 ? (
+              <div className="mt-5 divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-background/50">
+                {teamMembers.map((member) => (
+                  <div key={member.userId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-semibold">{member.name}</span>
+                        <MetaPill>{member.role}</MetaPill>
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">{member.email}</div>
+                      {member.agents.length > 0 && (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          Operating: {member.agents.map((agent) => agent.name).join(", ")}
+                        </div>
+                      )}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground hover:text-destructive"
+                      disabled={removeMember.isPending}
+                      onClick={() => removeMember.mutate(member.userId)}
+                      title="Remove from team"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <span className="mt-5 block text-sm text-muted-foreground">
+                No humans assigned to this department yet.
+              </span>
+            )}
+
+            <div className="mt-5 rounded-2xl border border-border/70 bg-background/50 p-4">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <UserPlus className="h-4 w-4 text-muted-foreground" />
+                Add a human to this department
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                They must already be an active member of this company. Optionally attach them to
+                one of this team&apos;s agents so they can operate it.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Input
+                  type="email"
+                  value={memberEmail}
+                  onChange={(event) => {
+                    setMemberEmail(event.target.value);
+                    setMemberError(null);
+                  }}
+                  placeholder="name@company.com"
+                  aria-label="Member email"
+                  className="min-w-[220px] flex-1"
+                  disabled={addMember.isPending}
+                />
+                <select
+                  value={memberRole}
+                  onChange={(event) => setMemberRole(event.target.value as TeamMembershipRole)}
+                  aria-label="Team role"
+                  className="rounded-xl border border-border bg-card px-3 py-2 text-sm"
+                  disabled={addMember.isPending}
+                >
+                  <option value="member">Member</option>
+                  <option value="lead">Lead</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <select
+                  value={memberAgentId}
+                  onChange={(event) => setMemberAgentId(event.target.value)}
+                  aria-label="Agent to operate"
+                  className="max-w-[220px] rounded-xl border border-border bg-card px-3 py-2 text-sm"
+                  disabled={addMember.isPending}
+                >
+                  <option value="">No agent</option>
+                  {(teamAgents ?? []).map((agent: { id: string; name: string }) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size="sm"
+                  onClick={() => addMember.mutate()}
+                  disabled={addMember.isPending || !memberEmail.trim()}
+                >
+                  {addMember.isPending ? "Adding..." : "Add member"}
+                </Button>
+              </div>
+              {memberError ? (
+                <p role="alert" className="mt-2 text-xs text-destructive">
+                  {memberError}
+                </p>
+              ) : null}
+            </div>
           </GlassCard>
 
           <SectionHeader icon={Users} title="Team Agents" count={teamAgents?.length ?? 0} countLabel="agent" />

@@ -1,0 +1,298 @@
+﻿diff --git a/server/src/__tests__/heartbeat-model-profile.test.ts b/server/src/__tests__/heartbeat-model-profile.test.ts
+index 5ac3c10..a7feda3 100644
+--- a/server/src/__tests__/heartbeat-model-profile.test.ts
++++ b/server/src/__tests__/heartbeat-model-profile.test.ts
+@@ -1,4 +1,4 @@
+-import { describe, expect, it } from "vitest";
++import { describe, expect, it, vi } from "vitest";
+ import {
+   listAdapterModelProfiles,
+   type AdapterModelProfileDefinition,
+@@ -7,6 +7,8 @@ import {
+   mergeModelProfileAdapterConfig,
+   normalizeModelProfileWakeContext,
+   resolveModelProfileApplication,
++  resolveModelProfileModelAvailability,
++  resolveRunModelProfileApplication,
+ } from "../services/heartbeat.ts";
+ 
+ const cheapProfile: AdapterModelProfileDefinition = {
+@@ -145,3 +147,143 @@ describe("heartbeat model profile application", () => {
+     expect(contextSnapshot).toMatchObject({ modelProfile: "cheap" });
+   });
+ });
++
++// Regression coverage for ERRA-29: a deployment that routes opencode_local through
++// a gateway serving only `opencode-go/*` has no `openai/gpt-5.1-codex-mini`, so
++// every modelProfile:cheap run died at dispatch ("Configured OpenCode model is
++// unavailable") and recovery retries could never come back.
++describe("model profile model availability", () => {
++  const openCodeGatewayCatalog = [
++    "opencode-go/beam-free",
++    "opencode-go/claude-haiku-5-5",
++    "opencode-go/deepseek-v4-pro",
++    "opencode-go/deepseek-v4.1-flash",
++    "opencode-go/gemini-4-argon",
++    "opencode-go/glm-5.2",
++    "opencode-go/glm-5.3",
++    "opencode-go/glm-5.3-flash",
++    "opencode-go/gpt-5.6-luna",
++    "opencode-go/gpt-6-luna",
++    "opencode-go/grok-4.7",
++    "opencode-go/hy3",
++  ].map((id) => ({ id }));
++
++  it("runs the cheap lane on the primary model when the deployment does not serve it", async () => {
++    const resolved = await resolveRunModelProfileApplication({
++      adapterModelProfiles: await listAdapterModelProfiles("opencode_local"),
++      agentRuntimeConfig: {},
++      issueModelProfile: "cheap",
++      contextSnapshot: {},
++      adapterType: "opencode_local",
++      listModels: async () => openCodeGatewayCatalog,
++    });
++
++    expect(resolved).toMatchObject({
++      requested: "cheap",
++      requestedBy: "issue_override",
++      applied: null,
++      configSource: null,
++      fallbackReason: "adapter_profile_model_unavailable",
++      adapterConfig: null,
++    });
++    expect(
++      mergeModelProfileAdapterConfig({
++        baseConfig: { model: "opencode-go/deepseek-v4.1-flash" },
++        modelProfile: resolved,
++        issueAdapterConfig: null,
++      }),
++    ).toEqual({ model: "opencode-go/deepseek-v4.1-flash" });
++  });
++
++  it("keeps the cheap lane when the deployment serves its model", async () => {
++    const resolved = await resolveRunModelProfileApplication({
++      adapterModelProfiles: await listAdapterModelProfiles("opencode_local"),
++      agentRuntimeConfig: {},
++      issueModelProfile: "cheap",
++      contextSnapshot: {},
++      adapterType: "opencode_local",
++      listModels: async () => [
++        { id: "openai/gpt-5.1-codex-mini" },
++        ...openCodeGatewayCatalog,
++      ],
++    });
++
++    expect(resolved).toMatchObject({
++      applied: "cheap",
++      configSource: "adapter_default",
++      fallbackReason: null,
++      adapterConfig: { model: "openai/gpt-5.1-codex-mini", variant: "low" },
++    });
++    expect(
++      mergeModelProfileAdapterConfig({
++        baseConfig: { model: "opencode-go/deepseek-v4.1-flash" },
++        modelProfile: resolved,
++        issueAdapterConfig: null,
++      }),
++    ).toEqual({ model: "openai/gpt-5.1-codex-mini", variant: "low" });
++  });
++
++  it("does not block dispatch when model discovery fails or returns no catalog", async () => {
++    const profile = resolveModelProfileApplication({
++      adapterModelProfiles: await listAdapterModelProfiles("opencode_local"),
++      agentRuntimeConfig: {},
++      issueModelProfile: "cheap",
++      contextSnapshot: {},
++    });
++
++    const discoveryFailed = await resolveModelProfileModelAvailability({
++      modelProfile: profile,
++      adapterType: "opencode_local",
++      listModels: async () => {
++        throw new Error("`opencode models` failed.");
++      },
++    });
++    expect(discoveryFailed).toBe(profile);
++
++    const emptyCatalog = await resolveModelProfileModelAvailability({
++      modelProfile: profile,
++      adapterType: "opencode_local",
++      listModels: async () => [],
++    });
++    expect(emptyCatalog).toBe(profile);
++  });
++
++  it("skips discovery for profiles that do not override a model", async () => {
++    const listModels = vi.fn(async () => openCodeGatewayCatalog);
++    const resolved = await resolveModelProfileModelAvailability({
++      modelProfile: {
++        requested: "cheap",
++        requestedBy: "issue_override",
++        applied: "cheap",
++        configSource: "adapter_default",
++        fallbackReason: null,
++        adapterConfig: { modelReasoningEffort: "low" },
++      },
++      adapterType: "codex_local",
++      listModels,
++    });
++
++    expect(resolved.applied).toBe("cheap");
++    expect(listModels).not.toHaveBeenCalled();
++  });
++
++  it("leaves an explicitly configured unserved model failing loudly", async () => {
++    const resolved = await resolveRunModelProfileApplication({
++      adapterModelProfiles: await listAdapterModelProfiles("opencode_local"),
++      agentRuntimeConfig: {
++        modelProfiles: { cheap: { adapterConfig: { model: "openai/gpt-5.1-codex-mini" } } },
++      },
++      issueModelProfile: "cheap",
++      contextSnapshot: {},
++      adapterType: "opencode_local",
++      listModels: async () => openCodeGatewayCatalog,
++    });
++
++    expect(resolved).toMatchObject({
++      applied: "cheap",
++      configSource: "agent_runtime",
++      fallbackReason: null,
++      adapterConfig: { model: "openai/gpt-5.1-codex-mini" },
++    });
++  });
++});
+diff --git a/server/src/services/heartbeat.ts b/server/src/services/heartbeat.ts
+index 6064501..8a7d891 100644
+--- a/server/src/services/heartbeat.ts
++++ b/server/src/services/heartbeat.ts
+@@ -61,7 +61,12 @@ import { conflict, HttpError, notFound } from "../errors.js";
+ import { logger } from "../middleware/logger.js";
+ import { publishLiveEvent } from "./live-events.js";
+ import { getRunLogStore, type RunLogHandle } from "./run-log-store.js";
+-import { getServerAdapter, listAdapterModelProfiles, runningProcesses } from "../adapters/index.js";
++import {
++  getServerAdapter,
++  listAdapterModelProfiles,
++  listAdapterModels,
++  runningProcesses,
++} from "../adapters/index.js";
+ import type {
+   AdapterExecutionResult,
+   AdapterInvocationMeta,
+@@ -1900,6 +1905,83 @@ export function resolveModelProfileApplication(input: {
+   };
+ }
+ 
++/**
++ * Adapter-declared model profiles hardcode a "cheap" model (e.g. opencode's
++ * `openai/gpt-5.1-codex-mini`). A deployment that routes the same adapter
++ * through a gateway serving a different catalog (say `opencode-go/*`) never has
++ * that model, so the run dies at dispatch with
++ * "Configured OpenCode model is unavailable" -- and because cheap lanes are how
++ * recovery retries come back, the failure turns into a retry storm.
++ *
++ * Budget lanes are an optimization, not a correctness requirement: when the
++ * profile's model is not in the catalog the deployment actually serves, drop the
++ * profile and let the run proceed on the agent's primary model. The reason is
++ * recorded in the run metadata so the degradation stays visible.
++ *
++ * Only profiles running on the adapter's *hardcoded default* are eligible: a
++ * model the operator configured explicitly (`configSource: "agent_runtime"`) is
++ * left alone so a real misconfiguration still fails loudly with the adapter's
++ * "available models" list.
++ */
++export async function resolveModelProfileModelAvailability(input: {
++  modelProfile: ModelProfileApplication;
++  adapterType: string;
++  listModels?: (adapterType: string) => Promise<Array<{ id: string }>>;
++}): Promise<ModelProfileApplication> {
++  const profile = input.modelProfile;
++  if (!profile.applied || !profile.adapterConfig) return profile;
++  if (profile.configSource !== "adapter_default") return profile;
++
++  const requestedModel = readNonEmptyString(profile.adapterConfig.model);
++  if (!requestedModel) return profile;
++
++  const listModels = input.listModels ?? listAdapterModels;
++  let servedModels: string[];
++  try {
++    servedModels = (await listModels(input.adapterType)).map((entry) => entry.id);
++  } catch {
++    // Model discovery is best-effort: never block dispatch on it.
++    return profile;
++  }
++  if (servedModels.length === 0) return profile;
++  if (servedModels.includes(requestedModel)) return profile;
++
++  return {
++    ...profile,
++    applied: null,
++    configSource: null,
++    fallbackReason: "adapter_profile_model_unavailable",
++    adapterConfig: null,
++  };
++}
++
++/**
++ * Run-path composition: resolve the requested profile against the adapter's
++ * declared profiles, then drop it if the deployment does not serve its model.
++ */
++export async function resolveRunModelProfileApplication(input: {
++  adapterModelProfiles: AdapterModelProfileDefinition[];
++  agentRuntimeConfig: unknown;
++  issueModelProfile: ModelProfileKey | null | undefined;
++  contextSnapshot: Record<string, unknown> | null | undefined;
++  adapterType: string;
++  profileResolutionFallbackReason?: string | null;
++  listModels?: (adapterType: string) => Promise<Array<{ id: string }>>;
++}): Promise<ModelProfileApplication> {
++  const resolved = resolveModelProfileApplication({
++    adapterModelProfiles: input.adapterModelProfiles,
++    agentRuntimeConfig: input.agentRuntimeConfig,
++    issueModelProfile: input.issueModelProfile,
++    contextSnapshot: input.contextSnapshot,
++    profileResolutionFallbackReason: input.profileResolutionFallbackReason,
++  });
++  return await resolveModelProfileModelAvailability({
++    modelProfile: resolved,
++    adapterType: input.adapterType,
++    ...(input.listModels ? { listModels: input.listModels } : {}),
++  });
++}
++
+ export function mergeModelProfileAdapterConfig(input: {
+   baseConfig: Record<string, unknown>;
+   modelProfile: ModelProfileApplication;
+@@ -8984,13 +9066,31 @@ export function heartbeatService(db: Db, options: HeartbeatServiceOptions = {})
+         "Failed to resolve adapter model profiles; falling back to primary adapter config",
+       );
+     }
+-    const modelProfileApplication = resolveModelProfileApplication({
++    const modelProfileApplication = await resolveRunModelProfileApplication({
+       adapterModelProfiles,
+       agentRuntimeConfig: agent.runtimeConfig,
+       issueModelProfile: issueAssigneeOverrides?.modelProfile ?? null,
+       contextSnapshot: context,
++      adapterType: agent.adapterType,
+       profileResolutionFallbackReason,
+     });
++    if (
++      modelProfileApplication.requested &&
++      !modelProfileApplication.applied &&
++      modelProfileApplication.fallbackReason === "adapter_profile_model_unavailable"
++    ) {
++      logger.warn(
++        {
++          companyId: agent.companyId,
++          agentId: agent.id,
++          runId: run.id,
++          adapterType: agent.adapterType,
++          modelProfile: modelProfileApplication.requested,
++          fallbackReason: modelProfileApplication.fallbackReason,
++        },
++        "Model profile points at a model this deployment does not serve; running on the agent's primary model",
++      );
++    }
+     const modelProfileMetadata = modelProfileRunMetadata(modelProfileApplication);
+     if (modelProfileMetadata) {
+       context.paperclipModelProfile = modelProfileMetadata;

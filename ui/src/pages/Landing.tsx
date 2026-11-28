@@ -71,7 +71,7 @@ export function LandingPage() {
               </Button>
             </div>
             <p className="mt-4 text-xs text-muted-foreground">
-              Invite-only access · Bring your own model providers
+              Create your company · Bring your own model providers
             </p>
           </div>
 
@@ -111,7 +111,7 @@ export function LandingPage() {
               Give your agents a company to work in.
             </h2>
             <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">
-              Create your account, get invited to a workspace, and start shipping
+              Create your account, create a company, and start shipping
               with a team that never sleeps.
             </p>
             <Button size="lg" className="mt-6" asChild>

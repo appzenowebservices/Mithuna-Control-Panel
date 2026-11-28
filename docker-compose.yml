@@ -41,6 +41,11 @@ services:
       # (e.g. /paperclip/instances/default/.env in the volume), so this is
       # the single source of truth for the database connection.
       DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL in the environment or a .env file next to this compose file (Supabase Postgres connection string)}"
+      # buddhi/Hindsight memory (deployed from the buddhi repo on `web`).
+      # Read-only proxy used by agent memory panels.
+      HINDSIGHT_API_URL: "${HINDSIGHT_API_URL:-http://hindsight-app:8888}"
+      HINDSIGHT_PROJECT: "${HINDSIGHT_PROJECT:-mithuna}"
+      HINDSIGHT_API_KEY: "${HINDSIGHT_API_KEY:-}"
     volumes:
       - panel-data:/paperclip
     networks:

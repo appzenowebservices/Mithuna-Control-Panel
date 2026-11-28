@@ -44,7 +44,7 @@ export const SANDBOX_INSTALL_COMMAND =
   'fi; ' +
   'fi';
 
-export const DEFAULT_OPENCODE_LOCAL_MODEL = "openai/gpt-5.2-codex";
+export const DEFAULT_OPENCODE_LOCAL_MODEL = "opencode-go/deepseek-v4.1-flash";
 
 export function isValidOpenCodeModelId(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -53,15 +53,14 @@ export function isValidOpenCodeModelId(value: unknown): value is string {
   return Boolean(trimmed) && slashIndex > 0 && slashIndex !== trimmed.length - 1;
 }
 
+// Mithuna base config: OpenCode Go is the only provider, and DeepSeek V4.1
+// Flash is the only base model. Keeping the static fallback list to one entry
+// stops the UI from suggesting models this deployment cannot reach.
 export const models: Array<{ id: string; label: string }> = [
-  { id: DEFAULT_OPENCODE_LOCAL_MODEL, label: DEFAULT_OPENCODE_LOCAL_MODEL },
-  { id: "openai/gpt-5.4", label: "openai/gpt-5.4" },
-  { id: "openai/gpt-5.2", label: "openai/gpt-5.2" },
-  { id: "openai/gpt-5.1-codex-max", label: "openai/gpt-5.1-codex-max" },
-  { id: "openai/gpt-5.1-codex-mini", label: "openai/gpt-5.1-codex-mini" },
+  { id: DEFAULT_OPENCODE_LOCAL_MODEL, label: "DeepSeek V4.1 Flash (opencode-go)" },
 ];
 
-export const DEFAULT_OPENCODE_CHEAP_MODEL = "openai/gpt-5.1-codex-mini";
+export const DEFAULT_OPENCODE_CHEAP_MODEL = "opencode-go/deepseek-v4.1-flash";
 
 // The "cheap" budget profile (used for recovery retries and other low-cost lanes).
 // Defaults to OpenCode's known Codex mini model, but is overridable so a deployment
@@ -88,7 +87,7 @@ export function buildOpenCodeModelProfiles(
       description: "Budget lane model for recovery retries and other low-cost tasks.",
       adapterConfig: override
         ? { model: override }
-        : { model: DEFAULT_OPENCODE_CHEAP_MODEL, variant: "low" },
+        : { model: DEFAULT_OPENCODE_CHEAP_MODEL },
       source: "adapter_default",
     },
   ];

@@ -1,5 +1,6 @@
 export { companies } from "./companies.js";
 export { teams } from "./teams.js";
+export { teamMemberships } from "./team_memberships.js";
 export { companyLogos } from "./company_logos.js";
 export { authUsers, authSessions, authAccounts, authVerifications } from "./auth.js";
 export { instanceSettings } from "./instance_settings.js";
@@ -94,3 +95,9 @@ export { pluginJobs, pluginJobRuns } from "./plugin_jobs.js";
 export { pluginWebhookDeliveries } from "./plugin_webhooks.js";
 export { pluginLogs } from "./plugin_logs.js";
 export { agentMemories, agentMemoryKinds, embeddingVector, type AgentMemoryKind } from "./agent_memories.js";
+export {
+  harnessVersions,
+  harnessEdits,
+  harnessEvalSuites,
+  harnessEvalRuns,
+} from "./harness.js";

@@ -4198,6 +4198,12 @@ export function accessRoutes(
     }
   );
 
+  router.get("/companies/:companyId/access/me", async (req, res) => {
+    const companyId = req.params.companyId as string;
+    assertCompanyAccess(req, companyId);
+    res.json(await loadCompanyAccessSummary(req, access, companyId));
+  });
+
   router.get("/companies/:companyId/members", async (req, res) => {
     const companyId = req.params.companyId as string;
     await assertCompanyPermission(req, companyId, "users:manage_permissions");
@@ -4554,6 +4560,7 @@ export function accessRoutes(
       ? await db
           .select({
             principalId: companyMemberships.principalId,
+            companyId: companyMemberships.companyId,
           })
           .from(companyMemberships)
           .where(
@@ -4564,12 +4571,41 @@ export function accessRoutes(
             ),
           )
       : [];
+    const companyIds = Array.from(new Set(memberships.map((membership) => membership.companyId)));
+    const companyRows = companyIds.length
+      ? await db
+          .select({
+            id: companies.id,
+            name: companies.name,
+            issuePrefix: companies.issuePrefix,
+            logoAssetId: companyLogos.assetId,
+            brandColor: companies.brandColor,
+          })
+          .from(companies)
+          .leftJoin(companyLogos, eq(companyLogos.companyId, companies.id))
+          .where(inArray(companies.id, companyIds))
+      : [];
+    const enrichedCompanyRows = companyRows.map((company) => ({
+      id: company.id,
+      name: company.name,
+      issuePrefix: company.issuePrefix,
+      brandColor: company.brandColor,
+      logoUrl: company.logoAssetId ? `/api/assets/${company.logoAssetId}/content` : null,
+    }));
+    const companyById = new Map(enrichedCompanyRows.map((company) => [company.id, company]));
     const membershipCountByUserId = new Map<string, number>();
+    const companiesByUserId = new Map<string, typeof enrichedCompanyRows>();
     for (const membership of memberships) {
       membershipCountByUserId.set(
         membership.principalId,
         (membershipCountByUserId.get(membership.principalId) ?? 0) + 1,
       );
+      const company = companyById.get(membership.companyId);
+      if (company) {
+        const list = companiesByUserId.get(membership.principalId) ?? [];
+        if (!list.some((entry) => entry.id === company.id)) list.push(company);
+        companiesByUserId.set(membership.principalId, list);
+      }
     }
     const adminIds = new Set(
       await Promise.all(
@@ -4585,6 +4621,7 @@ export function accessRoutes(
         isInstanceAdmin: adminIds.has(user.id),
         activeCompanyMembershipCount:
           membershipCountByUserId.get(user.id) ?? 0,
+        companies: companiesByUserId.get(user.id) ?? [],
       })),
     );
   });

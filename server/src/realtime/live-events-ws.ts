@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import { createRequire } from "node:module";
 import type { Duplex } from "node:stream";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
-import { agentApiKeys, companyMemberships, instanceUserRoles } from "@paperclipai/db";
+import { agentApiKeys, boardApiKeys, companyMemberships, instanceUserRoles } from "@paperclipai/db";
 import type { DeploymentMode } from "@paperclipai/shared";
 import type { BetterAuthSessionResult } from "../auth/better-auth.js";
 import { logger } from "../middleware/logger.js";
@@ -180,20 +180,63 @@ async function authorizeUpgrade(
     .where(and(eq(agentApiKeys.keyHash, tokenHash), isNull(agentApiKeys.revokedAt)))
     .then((rows) => rows[0] ?? null);
 
-  if (!key || key.companyId !== companyId) {
-    return null;
+  if (key && key.companyId === companyId) {
+    await db
+      .update(agentApiKeys)
+      .set({ lastUsedAt: new Date() })
+      .where(eq(agentApiKeys.id, key.id));
+
+    return {
+      companyId,
+      actorType: "agent",
+      actorId: key.agentId,
+    };
   }
 
-  await db
-    .update(agentApiKeys)
-    .set({ lastUsedAt: new Date() })
-    .where(eq(agentApiKeys.id, key.id));
+  // Board API keys are the correct credential for read-only surfaces such as
+  // the Mithuna 3D viewer. Browsers cannot set Authorization on a WebSocket,
+  // so the token arrives as ?token= and must be accepted here as well.
+  const boardKey = await db
+    .select()
+    .from(boardApiKeys)
+    .where(
+      and(
+        eq(boardApiKeys.keyHash, tokenHash),
+        isNull(boardApiKeys.revokedAt),
+        or(isNull(boardApiKeys.expiresAt), gt(boardApiKeys.expiresAt, new Date())),
+      ),
+    )
+    .then((rows) => rows[0] ?? null);
 
-  return {
-    companyId,
-    actorType: "agent",
-    actorId: key.agentId,
-  };
+  if (boardKey) {
+    const membership = await db
+      .select({ companyId: companyMemberships.companyId })
+      .from(companyMemberships)
+      .where(
+        and(
+          eq(companyMemberships.principalType, "user"),
+          eq(companyMemberships.principalId, boardKey.userId),
+          eq(companyMemberships.status, "active"),
+          eq(companyMemberships.companyId, companyId),
+        ),
+      )
+      .then((rows) => rows[0] ?? null);
+
+    if (membership) {
+      await db
+        .update(boardApiKeys)
+        .set({ lastUsedAt: new Date() })
+        .where(eq(boardApiKeys.id, boardKey.id));
+
+      return {
+        companyId,
+        actorType: "board",
+        actorId: boardKey.userId,
+      };
+    }
+  }
+
+  return null;
 }
 
 export function setupLiveEventsWebSocketServer(
