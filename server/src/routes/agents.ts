@@ -69,6 +69,9 @@ import {
   publishLiveEvent,
   syncInstructionsBundleConfigFromFilePath,
   workspaceOperationService,
+  creationActivityDetails,
+  creationActorFromRequest,
+  recordGovernedCreation,
 } from "../services/index.js";
 import { conflict, forbidden, notFound, unprocessable } from "../errors.js";
 import { assertBoard, assertCompanyAccess, assertInstanceAdmin, getActorInfo } from "./authz.js";
@@ -2518,6 +2521,12 @@ export function agentRoutes(
     const agent = await materializeDefaultInstructionsBundleForNewAgent(createdAgent, instructionsBundle);
 
     const actor = getActorInfo(req);
+    const creationActor = creationActorFromRequest(
+      req,
+      typeof (agent.adapterConfig as Record<string, unknown> | null)?.model === "string"
+        ? ((agent.adapterConfig as Record<string, unknown>).model as string)
+        : null,
+    );
     await logActivity(db, {
       companyId,
       actorType: actor.actorType,
@@ -2527,11 +2536,18 @@ export function agentRoutes(
       action: "agent.created",
       entityType: "agent",
       entityId: agent.id,
-      details: {
+      details: creationActivityDetails(creationActor, {
         name: agent.name,
         role: agent.role,
         desiredSkills: desiredSkillAssignment.desiredSkills,
-      },
+      }),
+    });
+    await recordGovernedCreation(db, {
+      companyId,
+      entityType: "agent",
+      entityId: agent.id,
+      actor: creationActor,
+      metadata: { role: agent.role, adapterType: agent.adapterType },
     });
     const telemetryClient = getTelemetryClient();
     if (telemetryClient) {
@@ -2557,7 +2573,8 @@ export function agentRoutes(
       );
     }
 
-    res.status(201).json(agent);
+    const refreshedAgent = (await svc.getById(agent.id)) ?? agent;
+    res.status(201).json(refreshedAgent);
   });
 
   router.patch("/agents/:id/permissions", validate(updateAgentPermissionsSchema), async (req, res) => {

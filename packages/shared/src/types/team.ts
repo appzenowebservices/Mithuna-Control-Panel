@@ -25,6 +25,10 @@ export interface Team {
   leadAgentId: string | null;
   color: string | null;
   metadata: Record<string, unknown> | null;
+  createdByKind?: "human" | "ai" | "system" | null;
+  createdByActorId?: string | null;
+  createdByModel?: string | null;
+  createdBySource?: string | null;
   createdAt: Date;
   updatedAt: Date;
   agentCount?: number;

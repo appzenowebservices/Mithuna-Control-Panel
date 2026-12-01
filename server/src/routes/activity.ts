@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
+import { inArray } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
+import { agents, authUsers } from "@paperclipai/db";
 import { normalizeIssueIdentifier } from "@paperclipai/shared";
 import { validate } from "../middleware/validate.js";
 import { activityService, normalizeActivityLimit } from "../services/activity.js";
@@ -85,7 +87,51 @@ export function activityRoutes(db: Db) {
       limit: normalizeActivityLimit(Number(req.query.limit)),
     };
     const result = await svc.list(filters);
-    res.json(result);
+    const events = Array.isArray(result) ? result : [];
+    const agentActorIds = Array.from(
+      new Set(events.filter((event) => event.actorType === "agent").map((event) => event.actorId)),
+    );
+    const userActorIds = Array.from(
+      new Set(events.filter((event) => event.actorType === "user").map((event) => event.actorId)),
+    );
+    const [agentRows, userRows] = await Promise.all([
+      agentActorIds.length
+        ? db
+            .select({ id: agents.id, name: agents.name, companyId: agents.companyId })
+            .from(agents)
+            .where(inArray(agents.id, agentActorIds))
+        : Promise.resolve([]),
+      userActorIds.length
+        ? db
+            .select({ id: authUsers.id, name: authUsers.name, email: authUsers.email })
+            .from(authUsers)
+            .where(inArray(authUsers.id, userActorIds))
+        : Promise.resolve([]),
+    ]);
+    const agentById = new Map(agentRows.map((row) => [row.id, row]));
+    const userById = new Map(userRows.map((row) => [row.id, row]));
+    const enriched = events.map((event) => {
+      const details = (event.details ?? {}) as Record<string, unknown>;
+      const createdByKind = typeof details.createdByKind === "string" ? details.createdByKind : null;
+      const actorKind =
+        createdByKind === "ai" || createdByKind === "human" || createdByKind === "system"
+          ? createdByKind
+          : event.actorType === "agent"
+            ? "ai"
+            : event.actorType === "user"
+              ? "human"
+              : "system";
+      const actorName =
+        event.actorType === "agent"
+          ? (agentById.get(event.actorId)?.name ?? null)
+          : event.actorType === "user"
+            ? (userById.get(event.actorId)?.name ?? null)
+            : null;
+      const actorModel =
+        typeof details.createdByModel === "string" ? details.createdByModel : null;
+      return { ...event, actorName, actorKind, actorModel };
+    });
+    res.json(enriched);
   });
 
   router.post("/companies/:companyId/activity", validate(createActivitySchema), async (req, res) => {

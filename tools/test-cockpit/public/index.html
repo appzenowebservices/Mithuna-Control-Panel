@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Paperclip Test Cockpit</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark">PC</div>
+        <div>
+          <h1>Test Cockpit</h1>
+          <p>Run Playwright suites against the panel and keep the evidence.</p>
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </header>
+
+    <main>
+      <section class="card">
+        <div class="section-head">
+          <h2>Suites</h2>
+          <button class="ghost" id="refresh">Refresh</button>
+        </div>
+        <div id="suites" class="suites"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>Run history</h2>
+          <span class="hint">Newest first · click a row for output</span>
+        </div>
+        <div id="history" class="history"></div>
+      </section>
+    </main>
+
+    <template id="spec-template">
+      <button class="spec">
+        <span class="spec-label"></span>
+        <span class="spec-file"></span>
+        <span class="spec-run">Run</span>
+      </button>
+    </template>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

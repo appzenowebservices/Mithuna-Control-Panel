@@ -26,6 +26,10 @@ export function teamService(db: Db) {
           leadAgentId: teamsTable.leadAgentId,
           color: teamsTable.color,
           metadata: teamsTable.metadata,
+          createdByKind: teamsTable.createdByKind,
+          createdByActorId: teamsTable.createdByActorId,
+          createdByModel: teamsTable.createdByModel,
+          createdBySource: teamsTable.createdBySource,
           createdAt: teamsTable.createdAt,
           updatedAt: teamsTable.updatedAt,
           agentCount: db

@@ -14,6 +14,7 @@ import { teamRoutes } from "./routes/teams.js";
 import { healthRoutes } from "./routes/health.js";
 import { companyRoutes } from "./routes/companies.js";
 import { harnessRoutes } from "./routes/harness.js";
+import { policyRoutes } from "./routes/policies.js";
 import { channelRoutes } from "./routes/channels.js";
 import { companyWorkspaceRoutes } from "./routes/company-workspaces.js";
 import { companySkillRoutes } from "./routes/company-skills.js";
@@ -236,6 +237,7 @@ export async function createApp(
   api.use(channelRoutes(db));
   api.use(teamRoutes(db));
   api.use(harnessRoutes(db));
+  api.use(policyRoutes(db));
   api.use(llmRoutes(db));
   api.use(companySkillRoutes(db));
   api.use(teamSkillRoutes(db));

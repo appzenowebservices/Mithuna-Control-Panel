@@ -87,6 +87,19 @@ function parseToolUse(parsed: Record<string, unknown>, ts: string): TranscriptEn
 export function parseOpenCodeStdoutLine(line: string, ts: string): TranscriptEntry[] {
   const parsed = asRecord(safeJsonParse(line));
   if (!parsed) {
+    // The transcript keeps a bounded window of log chunks, so the oldest
+    // retained chunk can be the tail of a JSON event. Dumping that raw blob
+    // made the run view look like gibberish; collapse obvious fragments.
+    const trimmed = line.trim();
+    if (trimmed.startsWith("{") && trimmed.includes('"type"')) {
+      return [
+        {
+          kind: "system",
+          ts,
+          text: "partial opencode event (older log lines trimmed)",
+        },
+      ];
+    }
     return [{ kind: "stdout", ts, text: line }];
   }
 
@@ -121,8 +134,22 @@ export function parseOpenCodeStdoutLine(line: string, ts: string): TranscriptEnt
     ];
   }
 
-  if (type === "step_finish") {
-    const part = asRecord(parsed.part);
+  if (type === "retry") {
+    const error = asRecord(parsed.error);
+    const retryAfterMs = asNumber(parsed.retryAfterMs, asNumber(error?.retryAfterMs, 0));
+    const status = asNumber(error?.status, 0);
+    const reason = status ? ` (HTTP ${status})` : "";
+    const wait = retryAfterMs > 0 ? ` in ${Math.max(1, Math.round(retryAfterMs / 1000))}s` : "";
+    return [
+      {
+        kind: "system",
+        ts,
+        text: `provider retry${reason}${wait}`,
+      },
+    ];
+  }
+
+  if (type === "step_finish") {    const part = asRecord(parsed.part);
     const tokens = asRecord(part?.tokens);
     const cache = asRecord(tokens?.cache);
     const reason = asString(part?.reason, "step");

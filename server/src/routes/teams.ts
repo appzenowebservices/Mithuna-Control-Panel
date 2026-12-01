@@ -3,6 +3,11 @@ import type { Db } from "@paperclipai/db";
 import { addTeamMemberSchema, createTeamSchema, updateTeamSchema } from "@paperclipai/shared";
 import { validate } from "../middleware/validate.js";
 import { logActivity } from "../services/index.js";
+import {
+  creationActivityDetails,
+  creationActorFromRequest,
+  recordGovernedCreation,
+} from "../services/governed-creation.js";
 import { teamService } from "../services/teams.js";
 import { assertCompanyAccess, getActorInfo } from "./authz.js";
 
@@ -29,7 +34,25 @@ export function teamRoutes(db: Db) {
       color: color ?? null,
       metadata: metadata ?? {},
     });
-    res.status(201).json(team);
+    const creationActor = creationActorFromRequest(req);
+    await logActivity(db, {
+      companyId,
+      actorType: creationActor.actorType,
+      actorId: creationActor.actorId,
+      agentId: creationActor.agentId,
+      runId: creationActor.runId,
+      action: "team.created",
+      entityType: "team",
+      entityId: team.id,
+      details: creationActivityDetails(creationActor, { name: team.name }),
+    });
+    await recordGovernedCreation(db, {
+      companyId,
+      entityType: "team",
+      entityId: team.id,
+      actor: creationActor,
+    });
+    res.status(201).json((await teams.getById(team.id)) ?? team);
   });
 
   router.get("/companies/:companyId/teams/:teamId", async (req, res) => {

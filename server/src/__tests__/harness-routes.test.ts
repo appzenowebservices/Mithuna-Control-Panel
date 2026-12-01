@@ -30,10 +30,15 @@ const mockAccessService = vi.hoisted(() => ({
   canUser: vi.fn(),
 }));
 
+const mockPolicyService = vi.hoisted(() => ({
+  enforce: vi.fn(),
+}));
+
 async function createApp(actor: Record<string, unknown>) {
   vi.doMock("../services/index.js", () => ({
     accessService: () => mockAccessService,
     harnessService: () => mockHarnessService,
+    policyService: () => mockPolicyService,
     logActivity: vi.fn(),
   }));
   const [{ harnessRoutes }, { errorHandler }] = await Promise.all([
@@ -68,6 +73,21 @@ describe("harness routes", () => {
     vi.resetModules();
     vi.clearAllMocks();
     mockAccessService.canUser.mockResolvedValue(false);
+    mockPolicyService.enforce.mockResolvedValue({
+      decision: "allow",
+      findings: [],
+      evaluatedRules: 1,
+    });
+    mockHarnessService.getEdit.mockResolvedValue({
+      id: editId,
+      companyId,
+      harnessKey: `agent:${companyId}`,
+      candidateVersionId: "33333333-3333-4333-8333-333333333333",
+      baselineVersionId: "44444444-4444-4444-8444-444444444444",
+      status: "evaluating",
+    });
+    mockHarnessService.latestRunForEdit.mockResolvedValue(null);
+    mockHarnessService.baselineScoreForEdit.mockResolvedValue({ score: null, source: "missing" });
     mockHarnessService.promoteEdit.mockResolvedValue({ id: editId, status: "promoted" });
   });
 

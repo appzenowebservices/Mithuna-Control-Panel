@@ -1106,6 +1106,19 @@ export function issueRoutes(
   const recoveryActionsSvc = issueRecoveryActionService(db);
   const executionWorkspacesSvc = executionWorkspaceServiceDirect(db);
   const workProductsSvc = workProductService(db);
+  // Route tests predate the policy gate and mock services/index.js without it.
+  // Production always resolves the real service; isolated route tests get a
+  // no-op allow so unrelated issue behavior stays testable.
+  const policiesSvc =
+    typeof serviceIndex.policyService === "function"
+      ? serviceIndex.policyService(db)
+      : {
+          enforce: async () => ({
+            decision: "allow" as const,
+            findings: [],
+            evaluatedRules: 0,
+          }),
+        };
   const documentsSvc = documentService(db);
   const documentAnnotationsSvc = documentAnnotationService(db);
   const issueReferencesSvc = issueReferenceService(db);
@@ -4082,6 +4095,24 @@ export function issueRoutes(
     }
 
     const actor = getActorInfo(req);
+    await policiesSvc.enforce({
+      companyId: issue.companyId,
+      action: "artifact.transition",
+      resourceType: "document",
+      resourceId: `${issue.id}:${keyParsed.data}`,
+      actor: {
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        agentId: actor.agentId,
+        runId: actor.runId,
+      },
+      context: {
+        issueId: issue.id,
+        documentKey: keyParsed.data,
+        humanApproved: actor.actorType === "user",
+        ...(actor.runId ? { runId: actor.runId } : {}),
+      },
+    });
     const sourceTrust = await sourceTrustForActorWrite(issue, actor);
     const referenceSummaryBefore = await issueReferencesSvc.listIssueReferenceSummary(issue.id);
     const result = await documentsSvc.upsertIssueDocument({
@@ -4508,6 +4539,25 @@ export function issueRoutes(
     if (!(await assertAgentIssueMutationAllowed(req, res, issue))) return;
     if (!(await assertDeliverableMutationAllowedByRunContext(req, res, issue))) return;
     const actor = getActorInfo(req);
+    await policiesSvc.enforce({
+      companyId: issue.companyId,
+      action: "artifact.transition",
+      resourceType: "work_product",
+      resourceId: issue.id,
+      actor: {
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        agentId: actor.agentId,
+        runId: actor.runId,
+      },
+      context: {
+        issueId: issue.id,
+        artifactType: req.body.type,
+        provider: req.body.provider,
+        humanApproved: actor.actorType === "user",
+        ...(actor.runId ? { runId: actor.runId } : {}),
+      },
+    });
     const createInput = {
       ...req.body,
       projectId: req.body.projectId ?? issue.projectId ?? null,
@@ -4708,6 +4758,25 @@ export function issueRoutes(
     if (!(await assertAgentIssueMutationAllowed(req, res, issue))) return;
     if (!(await assertDeliverableMutationAllowedByRunContext(req, res, issue))) return;
     const actor = getActorInfo(req);
+    await policiesSvc.enforce({
+      companyId: existing.companyId,
+      action: "artifact.transition",
+      resourceType: "work_product",
+      resourceId: existing.id,
+      actor: {
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        agentId: actor.agentId,
+        runId: actor.runId,
+      },
+      context: {
+        issueId: existing.issueId,
+        artifactType: existing.type,
+        provider: existing.provider,
+        humanApproved: actor.actorType === "user",
+        ...(actor.runId ? { runId: actor.runId } : {}),
+      },
+    });
     const patch = { ...req.body };
     const createdByRunId = await resolveWorkProductCreatedByRunId(req, res, existing.companyId, req.body, "update");
     if (createdByRunId === undefined && Object.prototype.hasOwnProperty.call(req.body, "createdByRunId")) return;

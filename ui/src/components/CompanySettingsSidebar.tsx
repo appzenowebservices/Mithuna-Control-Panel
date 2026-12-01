@@ -11,6 +11,7 @@ import {
   Puzzle,
   Settings,
   Shield,
+  ShieldCheck,
   SlidersHorizontal,
   UserRoundPen,
   Users,
@@ -115,6 +116,12 @@ export function CompanySettingsSidebar() {
             to="/company/settings/harness"
             label="Harness Lab"
             icon={FlaskConical}
+            end
+          />
+          <SidebarNavItem
+            to="/company/settings/policies"
+            label="Policy Gate"
+            icon={ShieldCheck}
             end
           />
           {showCloudUpstream ? (

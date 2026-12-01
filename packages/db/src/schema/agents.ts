@@ -38,6 +38,11 @@ export const agents = pgTable(
     permissions: jsonb("permissions").$type<Record<string, unknown>>().notNull().default({}),
     lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true }),
     metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    // Provenance: who/what created this agent (human board user, AI agent, system).
+    createdByKind: text("created_by_kind"),
+    createdByActorId: text("created_by_actor_id"),
+    createdByModel: text("created_by_model"),
+    createdBySource: text("created_by_source"),
     // Astrology natal chart — the agent's "soul" computed at hire time.
     // These fields store the birth moment and the52-axis personality vectors
     // that shape the agent's SOUL.md via the astrology MCP server.

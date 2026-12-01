@@ -20,6 +20,7 @@ const mockIssueService = vi.hoisted(() => ({
 }));
 
 vi.mock("../services/index.js", () => ({
+    policyService: () => ({ enforce: async () => ({ decision: "allow", findings: [] }) }),
   accessService: () => ({
     canUser: vi.fn(async () => true),
     decide: vi.fn(async (input: { action?: string }) => ({

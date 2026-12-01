@@ -41,6 +41,7 @@ function registerRouteMocks() {
   }));
 
   vi.doMock("../services/index.js", () => ({
+    policyService: () => ({ enforce: async () => ({ decision: "allow", findings: [] }) }),
     accessService: () => ({
       canUser: vi.fn(),
       hasPermission: vi.fn(),

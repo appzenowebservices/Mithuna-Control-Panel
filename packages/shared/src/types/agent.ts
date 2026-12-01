@@ -102,6 +102,10 @@ export interface Agent {
   permissions: AgentPermissions;
   lastHeartbeatAt: Date | null;
   metadata: Record<string, unknown> | null;
+  createdByKind?: "human" | "ai" | "system" | null;
+  createdByActorId?: string | null;
+  createdByModel?: string | null;
+  createdBySource?: string | null;
   orgChainHealth?: AgentOrgChainHealth;
   createdAt: Date;
   updatedAt: Date;

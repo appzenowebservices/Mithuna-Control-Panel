@@ -20,6 +20,10 @@ export interface Company {
   brandColor: string | null;
   logoAssetId: string | null;
   logoUrl: string | null;
+  createdByKind?: "human" | "ai" | "system" | null;
+  createdByActorId?: string | null;
+  createdByModel?: string | null;
+  createdBySource?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

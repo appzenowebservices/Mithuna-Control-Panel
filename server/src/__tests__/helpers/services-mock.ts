@@ -28,6 +28,28 @@ import { vi } from "vitest";
 /** A service factory that returns an object with no methods. */
 const EMPTY_SERVICE = () => ({});
 
+/** Policy gate is called from dispatch and artifact paths; default to allow. */
+const NOOP_POLICY_SERVICE = () => ({
+  enforce: async () => ({
+    id: null,
+    decision: "allow",
+    findings: [],
+    evaluatedRules: 0,
+    policies: 0,
+    exceptionsUsed: [],
+    note: "No active company policies.",
+  }),
+  evaluate: async () => ({
+    id: null,
+    decision: "allow",
+    findings: [],
+    evaluatedRules: 0,
+    policies: 0,
+    exceptionsUsed: [],
+    note: "No active company policies.",
+  }),
+});
+
 export function createServicesMock(
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> {
@@ -62,8 +84,10 @@ export function createServicesMock(
     financeService: EMPTY_SERVICE,
     getStorageService: EMPTY_SERVICE,
     goalService: EMPTY_SERVICE,
+    harnessService: EMPTY_SERVICE,
     heartbeatService: EMPTY_SERVICE,
     hermesSessionService: EMPTY_SERVICE,
+    hindsightService: EMPTY_SERVICE,
     inboxDismissalService: EMPTY_SERVICE,
     instanceSettingsService: EMPTY_SERVICE,
     issueApprovalService: EMPTY_SERVICE,
@@ -73,6 +97,7 @@ export function createServicesMock(
     issueStructuredCardService: EMPTY_SERVICE,
     issueThreadInteractionService: EMPTY_SERVICE,
     issueTreeControlService: EMPTY_SERVICE,
+    policyService: NOOP_POLICY_SERVICE,
     productivityReviewService: EMPTY_SERVICE,
     projectService: EMPTY_SERVICE,
     resourceMembershipService: EMPTY_SERVICE,

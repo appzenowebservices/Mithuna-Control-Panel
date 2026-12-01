@@ -42,6 +42,10 @@ if (!embeddedPostgresSupport.supported) {
   );
 }
 
+// Every test below drives the full 123-migration chain against a fresh embedded
+// cluster (some of them twice). Before ERRA-25 the chain aborted at 0117, so
+// these budgets were never exercised; on a slow Windows/NTFS host the 20s
+// per-test timeout started failing 6/8 tests without any migration error.
 describeEmbeddedPostgres("applyPendingMigrations", () => {
   it(
     "applies an inserted earlier migration without replaying later legacy migrations",
@@ -93,7 +97,7 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         await verifySql.end();
       }
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -137,7 +141,7 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
       const finalState = await inspectMigrations(connectionString);
       expect(finalState.status).toBe("upToDate");
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -167,7 +171,7 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         await sql.end();
       }
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -239,7 +243,7 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         await verifySql.end();
       }
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -333,7 +337,7 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         await verifySql.end();
       }
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -399,7 +403,7 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         await verifySql.end();
       }
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -465,7 +469,7 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         await verifySql.end();
       }
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -539,6 +543,6 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         await verifySql.end();
       }
     },
-    20_000,
+    60_000,
   );
 });

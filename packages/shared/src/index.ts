@@ -1558,6 +1558,54 @@ export {
   HARNESS_VERSION_STATUSES,
 } from "./types/harness.js";
 
+export type {
+  CompanyPolicy,
+  PolicyDecision,
+  PolicyEvaluationRecord,
+  PolicyEvaluationResult,
+  PolicyException,
+  PolicyExceptionStatus,
+  PolicyFinding,
+  PolicyOverview,
+  PolicyRule,
+  PolicyRuleCheck,
+  PolicyScope,
+  PolicySeverity,
+  PolicySnapshot,
+  PolicyStatus,
+} from "./types/policy.js";
+
+export {
+  POLICY_DECISIONS,
+  POLICY_EXCEPTION_STATUSES,
+  POLICY_RULE_CHECKS,
+  POLICY_SEVERITIES,
+  POLICY_STATUSES,
+} from "./types/policy.js";
+
+export {
+  createCompanyPolicySchema,
+  createPolicyExceptionSchema,
+  evaluatePolicyRequestSchema,
+  listPoliciesQuerySchema,
+  listPolicyEvaluationsQuerySchema,
+  listPolicyExceptionsQuerySchema,
+  policyExceptionDecisionSchema,
+  policyRuleSchema,
+  policyScopeSchema,
+  updateCompanyPolicySchema,
+  type CreateCompanyPolicy,
+  type CreatePolicyException,
+  type EvaluatePolicyRequest,
+  type ListPoliciesQuery,
+  type ListPolicyEvaluationsQuery,
+  type ListPolicyExceptionsQuery,
+  type PolicyExceptionDecision,
+  type PolicyRuleInput,
+  type PolicyScopeInput,
+  type UpdateCompanyPolicy,
+} from "./validators/policy.js";
+
 export {
   createHarnessEvalSuiteSchema,
   createHarnessVersionSchema,

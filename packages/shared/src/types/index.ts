@@ -1,6 +1,29 @@
 export type { Team, TeamMember, TeamMemberAgent, TeamMembershipRole } from "./team.js";
 export { TEAM_MEMBERSHIP_ROLES } from "./team.js";
 export type {
+  CompanyPolicy,
+  PolicyDecision,
+  PolicyEvaluationRecord,
+  PolicyEvaluationResult,
+  PolicyException,
+  PolicyExceptionStatus,
+  PolicyFinding,
+  PolicyOverview,
+  PolicyRule,
+  PolicyRuleCheck,
+  PolicyScope,
+  PolicySeverity,
+  PolicySnapshot,
+  PolicyStatus,
+} from "./policy.js";
+export {
+  POLICY_DECISIONS,
+  POLICY_EXCEPTION_STATUSES,
+  POLICY_RULE_CHECKS,
+  POLICY_SEVERITIES,
+  POLICY_STATUSES,
+} from "./policy.js";
+export type {
   HarnessEdit,
   HarnessEditStatus,
   HarnessEvalMetric,

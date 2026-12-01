@@ -61,6 +61,9 @@ export const queryKeys = {
     edit: (companyId: string, editId: string) =>
       ["harness", companyId, "edit", editId] as const,
   },
+  policies: {
+    overview: (companyId: string) => ["policies", companyId, "overview"] as const,
+  },
   issues: {
     list: (companyId: string) => ["issues", companyId] as const,
     mentionPool: (companyId: string) => ["issues", companyId, "mention-pool"] as const,

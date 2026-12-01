@@ -32,8 +32,11 @@ import {
   companyArtifactsService,
   companyPortabilityService,
   companyService,
+  creationActivityDetails,
+  creationActorFromRequest,
   feedbackService,
   logActivity,
+  recordGovernedCreation,
 } from "../services/index.js";
 import type { StorageService } from "../storage/types.js";
 import { assertBoard, assertCompanyAccess, assertInstanceAdmin, getActorInfo } from "./authz.js";
@@ -477,6 +480,7 @@ export function companyRoutes(db: Db, storage?: StorageService) {
       throw forbidden("Instance admin required");
     }
     const company = await svc.create(req.body);
+    const creationActor = creationActorFromRequest(req);
     const ownerPrincipalId = req.actor.userId ?? "local-board";
     await access.ensureMembership(company.id, "user", ownerPrincipalId, "owner", "active");
     await access.ensureRoleDefaultGrants(
@@ -487,12 +491,18 @@ export function companyRoutes(db: Db, storage?: StorageService) {
     );
     await logActivity(db, {
       companyId: company.id,
-      actorType: "user",
-      actorId: req.actor.userId ?? "board",
+      actorType: creationActor.actorType,
+      actorId: creationActor.actorId,
       action: "company.created",
       entityType: "company",
       entityId: company.id,
-      details: { name: company.name },
+      details: creationActivityDetails(creationActor, { name: company.name }),
+    });
+    await recordGovernedCreation(db, {
+      companyId: company.id,
+      entityType: "company",
+      entityId: company.id,
+      actor: creationActor,
     });
     if (company.budgetMonthlyCents > 0) {
       await budgets.upsertPolicy(
@@ -506,7 +516,8 @@ export function companyRoutes(db: Db, storage?: StorageService) {
         req.actor.userId ?? "board",
       );
     }
-    res.status(201).json(company);
+    const refreshed = (await svc.getById(company.id)) ?? company;
+    res.status(201).json(refreshed);
   });
 
   // Public SaaS entry: a signed-in user with no company can create their first
@@ -518,6 +529,7 @@ export function companyRoutes(db: Db, storage?: StorageService) {
       throw conflict("You already belong to a company. Ask its owner to invite you to another.");
     }
     const company = await svc.create(req.body);
+    const creationActor = creationActorFromRequest(req);
     const [requestedCompany] = await db
       .update(companiesTable)
       .set({ status: "requested", updatedAt: new Date() })
@@ -528,14 +540,21 @@ export function companyRoutes(db: Db, storage?: StorageService) {
     await access.ensureRoleDefaultGrants(company.id, ownerPrincipalId, "owner", req.actor.userId ?? null);
     await logActivity(db, {
       companyId: company.id,
-      actorType: "user",
-      actorId: req.actor.userId ?? "board",
+      actorType: creationActor.actorType,
+      actorId: creationActor.actorId,
       action: "company.requested",
       entityType: "company",
       entityId: company.id,
-      details: { name: company.name, selfServe: true },
+      details: creationActivityDetails(creationActor, { name: company.name, selfServe: true }),
     });
-    res.status(202).json(requestedCompany ?? { ...company, status: "requested" });
+    await recordGovernedCreation(db, {
+      companyId: company.id,
+      entityType: "company",
+      entityId: company.id,
+      actor: creationActor,
+    });
+    const refreshed = (await svc.getById(company.id)) ?? requestedCompany ?? { ...company, status: "requested" };
+    res.status(202).json(refreshed);
   });
 
   router.patch("/:companyId", async (req, res) => {

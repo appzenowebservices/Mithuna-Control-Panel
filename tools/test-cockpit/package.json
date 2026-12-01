@@ -1,0 +1,14 @@
+{
+  "name": "paperclip-test-cockpit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Self-service cockpit that runs Paperclip Playwright suites and keeps their history.",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs"
+  }
+}

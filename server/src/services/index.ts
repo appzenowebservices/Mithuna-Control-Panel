@@ -1,4 +1,11 @@
 export { companyService } from "./companies.js";
+export {
+  evaluatePolicyRules,
+  policyRulesHash,
+  policyService,
+  type PolicyActor,
+  type PolicyEvaluationContext,
+} from "./policies.js";
 export { harnessService, hashHarnessConfig, scoreHarnessEval } from "./harness.js";
 export { teamService } from "./teams.js";
 export { teamSkillService } from "./team-skills.js";
@@ -113,6 +120,18 @@ export { workspaceFileResourceService } from "./workspace-file-resources.js";
 export { issueStructuredCardService } from "./issue-structured-cards.js";
 export { workProductService } from "./work-products.js";
 export { logActivity, type LogActivityInput } from "./activity-log.js";
+export {
+  applyCreationProvenance,
+  creationActivityDetails,
+  creationActorFromRequest,
+  creationSourceFromRequest,
+  recordEntityContributor,
+  recordGovernedCreation,
+  type CreationActor,
+  type CreationEntityType,
+  type CreationKind,
+  type CreationSource,
+} from "./governed-creation.js";
 export { notifyHireApproved, type NotifyHireApprovedInput } from "./hire-hook.js";
 export { publishLiveEvent, subscribeCompanyLiveEvents } from "./live-events.js";
 export {

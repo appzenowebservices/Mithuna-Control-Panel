@@ -46,7 +46,7 @@ export default defineConfig({
     // Always boot a dedicated throwaway instance for e2e so browser tests
     // never attach to the developer's active Paperclip home/server.
     reuseExistingServer: false,
-    timeout: 120_000,
+    timeout: Number(process.env.PAPERCLIP_E2E_SERVER_TIMEOUT ?? 240_000),
     stdout: "pipe",
     stderr: "pipe",
     env: {
@@ -57,6 +57,14 @@ export default defineConfig({
       PAPERCLIP_BIND: "loopback",
       PAPERCLIP_DEPLOYMENT_MODE: "local_trusted",
       PAPERCLIP_DEPLOYMENT_EXPOSURE: "private",
+      // Current quickstart always boots in authenticated mode, so the
+      // throwaway instance needs a known instance admin for API-driven specs.
+      PAPERCLIP_SUPERADMIN_EMAIL: "e2e-admin@local.test",
+      PAPERCLIP_SUPERADMIN_PASSWORD: "E2e!Admin2026",
+      // Never let the throwaway instance inherit a real (or dead) managed
+      // database from the developer's root .env files; empty means "use the
+      // embedded PostgreSQL for this temp home".
+      DATABASE_URL: "",
     },
   },
   outputDir: "./test-results",

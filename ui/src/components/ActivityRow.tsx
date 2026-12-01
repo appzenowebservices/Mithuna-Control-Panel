@@ -48,7 +48,7 @@ export function ActivityRow({ event, agentMap, userProfileMap, entityNameMap, en
 
   const actor = event.actorType === "agent" ? agentMap.get(event.actorId) : null;
   const userProfile = event.actorType === "user" ? userProfileMap?.get(event.actorId) : null;
-  const actorName = actor?.name ?? (event.actorType === "system" ? "System" : userProfile?.label ?? (event.actorType === "user" ? "Board" : event.actorId || "Unknown"));
+  const actorName = actor?.name ?? event.actorName ?? (event.actorType === "system" ? "System" : userProfile?.label ?? (event.actorType === "user" ? "Board" : event.actorId || "Unknown"));
   const actorAvatarUrl = userProfile?.image ?? null;
 
   const inner = (
@@ -61,6 +61,11 @@ export function ActivityRow({ event, agentMap, userProfileMap, entityNameMap, en
           </Avatar>
           <p className="min-w-0 flex-1 truncate">
             <span>{actorName}</span>
+            {event.actorKind === "ai" ? (
+              <span className="ml-1.5 rounded-full bg-sky-500/10 px-1.5 py-0.5 align-middle text-[9px] font-bold uppercase tracking-wide text-sky-600 dark:text-sky-400">
+                AI
+              </span>
+            ) : null}
             <span className="text-muted-foreground"> {verb} </span>
             {name && <span className="font-medium">{name}</span>}
             {entityTitle && <span className="text-muted-foreground"> — {entityTitle}</span>}

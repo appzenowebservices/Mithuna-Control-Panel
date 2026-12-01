@@ -256,6 +256,7 @@ function CollapsedFeedGroup({
     ? agentMap.get(group.latestEvent.actorId)
     : null;
   const actorName = actor?.name
+    ?? group.latestEvent.actorName
     ?? (group.latestEvent.actorType === "system" ? "System"
       : group.latestEvent.actorType === "user" ? "Board"
       : "Unknown");

@@ -76,6 +76,7 @@ import { trackAgentFirstHeartbeat } from "@paperclipai/shared/telemetry";
 import { getTelemetryClient } from "../telemetry.js";
 import { companySkillService } from "./company-skills.js";
 import { runSkillPreflight } from "./skill-preflight.js";
+import { policyService } from "./policies.js";
 import { budgetService, type BudgetEnforcementScope } from "./budgets.js";
 import { secretService, type MissingRuntimeBinding } from "./secrets.js";
 import { resolveDefaultAgentWorkspaceDir, resolveManagedProjectWorkspaceDir } from "../home-paths.js";
@@ -8541,6 +8542,33 @@ export function heartbeatService(db: Db, options: HeartbeatServiceOptions = {}) 
         .join("; ");
       throw new Error(`Skill preflight failed before dispatch — ${details}`);
     }
+
+    const agentConfig = parseObject(agent.adapterConfig);
+    const agentSkillKeys = readPaperclipSkillSyncPreference(agentConfig).desiredSkills;
+    await policyService(db).enforce({
+      companyId: agent.companyId,
+      action: "agent.dispatch",
+      resourceType: "agent",
+      resourceId: agent.id,
+      actor: {
+        actorType: "agent",
+        actorId: agent.id,
+        agentId: agent.id,
+        runId: run.id,
+      },
+      context: {
+        agentId: agent.id,
+        teamId: agent.teamId ?? undefined,
+        runId: run.id,
+        model:
+          (typeof agentConfig.model === "string" && agentConfig.model) ||
+          (typeof agentConfig.modelId === "string" && agentConfig.modelId) ||
+          undefined,
+        skillKeys: agentSkillKeys,
+        budgetMonthlyCents: agent.budgetMonthlyCents,
+        spentMonthlyCents: agent.spentMonthlyCents,
+      },
+    });
 
     const runtime = await ensureRuntimeState(agent);
     const context = parseObject(run.contextSnapshot);

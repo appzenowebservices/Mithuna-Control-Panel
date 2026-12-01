@@ -272,6 +272,7 @@ function EntityIcon({ spec }: { spec: IconSpec }) {
 interface CardContent {
   actorName: string;
   actorType: ActivityEvent["actorType"];
+  actorKind?: "human" | "ai" | "system";
   actor: Agent | null;
   identifier: string | null;
   /** When true, render identifier in JetBrains Mono. Reserved for task
@@ -291,6 +292,7 @@ function resolveContent(
   const actor = event.actorType === "agent" ? agentMap.get(event.actorId) ?? null : null;
   const actorName =
     actor?.name ??
+    event.actorName ??
     (event.actorType === "system"
       ? "System"
       : event.actorType === "user"
@@ -368,6 +370,7 @@ function resolveContent(
   return {
     actorName,
     actorType: event.actorType,
+    actorKind: event.actorKind,
     actor,
     identifier,
     identifierMono,
@@ -448,6 +451,11 @@ export function FeedCard({
         <span data-fc="actor" className={cn("font-medium", mutedTextBase, mutedTextHover)}>
           {content.actorName}
         </span>
+        {content.actorKind === "ai" ? (
+          <span className="rounded-full bg-sky-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-600 dark:text-sky-400">
+            AI
+          </span>
+        ) : null}
         <span data-fc="verb" className={mutedTextBase}>{verb}</span>
         {content.identifier && (
           <span

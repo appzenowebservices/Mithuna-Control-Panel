@@ -26,6 +26,11 @@ export const companies = pgTable(
     feedbackDataSharingConsentByUserId: text("feedback_data_sharing_consent_by_user_id"),
     feedbackDataSharingTermsVersion: text("feedback_data_sharing_terms_version"),
     brandColor: text("brand_color"),
+    // Provenance: who/what created this company (human board user, AI agent, system).
+    createdByKind: text("created_by_kind"),
+    createdByActorId: text("created_by_actor_id"),
+    createdByModel: text("created_by_model"),
+    createdBySource: text("created_by_source"),
     // Astrology founding chart — the company's "soul" computed at creation.
     foundingDateTime: timestamp("founding_date_time", { withTimezone: true }),
     foundingLatitude: real("founding_latitude"),

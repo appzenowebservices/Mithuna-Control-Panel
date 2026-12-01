@@ -12,13 +12,14 @@ import {
 } from "@paperclipai/shared";
 import { forbidden } from "../errors.js";
 import { validate } from "../middleware/validate.js";
-import { accessService, harnessService, logActivity } from "../services/index.js";
+import { accessService, harnessService, logActivity, policyService } from "../services/index.js";
 import { assertCompanyAccess, getActorInfo } from "./authz.js";
 
 export function harnessRoutes(db: Db) {
   const router = Router();
   const harness = harnessService(db);
   const access = accessService(db);
+  const policies = policyService(db);
 
   function actorInfo(req: Request) {
     return getActorInfo(req);
@@ -270,6 +271,35 @@ export function harnessRoutes(db: Db) {
       const editId = req.params.editId as string;
       await assertCanDecideHarnessEdit(req, companyId);
       const actor = actorInfo(req);
+      const editRow = await harness.getEdit(companyId, editId);
+      if (!editRow) {
+        res.status(404).json({ error: "Harness edit not found" });
+        return;
+      }
+      const latestRun = await harness.latestRunForEdit(companyId, editId);
+      const baselineScore = latestRun
+        ? await harness.baselineScoreForEdit(companyId, editRow, latestRun.suiteId)
+        : null;
+      await policies.enforce({
+        companyId,
+        action: "harness.promote",
+        resourceType: "harness_edit",
+        resourceId: editId,
+        actor: {
+          actorType: actor.actorType,
+          actorId: actor.actorId,
+          agentId: actor.agentId,
+          runId: actor.runId,
+        },
+        context: {
+          humanApproved: actor.actorType === "user",
+          harnessKey: editRow.harnessKey,
+          candidateVersionId: editRow.candidateVersionId,
+          baselineVersionId: editRow.baselineVersionId,
+          candidateScore: latestRun?.score ?? undefined,
+          baselineScore: baselineScore?.score ?? undefined,
+        },
+      });
       const edit = await harness.promoteEdit({
         companyId,
         editId,
