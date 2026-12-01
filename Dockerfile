@@ -53,8 +53,10 @@ ENV NODE_OPTIONS=--max-old-space-size=1536
 COPY --from=deps /app /app
 COPY . .
 # Typechecking is enforced by CI/dev (`pnpm -r typecheck`); the image only
-# needs the Vite bundle. Keeping `tsc -b` here doubled peak memory/time.
-RUN pnpm --filter @paperclipai/ui exec vite build
+# needs the Vite bundle. On memory-constrained hosts a UI can also be built
+# elsewhere and copied into `ui/dist` before building with SKIP_UI_BUILD=1.
+ARG SKIP_UI_BUILD=0
+RUN if [ "$SKIP_UI_BUILD" != "1" ]; then pnpm --filter @paperclipai/ui exec vite build; fi
 RUN pnpm --filter @paperclipai/plugin-sdk build
 RUN pnpm --filter @paperclipai/server build
 RUN test -f server/dist/index.js || (echo "ERROR: server build output missing" && exit 1)
