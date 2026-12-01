@@ -58,7 +58,10 @@ COPY . .
 ARG SKIP_UI_BUILD=0
 RUN if [ "$SKIP_UI_BUILD" != "1" ]; then pnpm --filter @paperclipai/ui exec vite build; fi
 RUN pnpm --filter @paperclipai/plugin-sdk build
-RUN pnpm --filter @paperclipai/server build
+# Server tsc is also memory-hungry on small hosts; ops may prebuild
+# server/dist on a bigger machine and pass SKIP_SERVER_BUILD=1.
+ARG SKIP_SERVER_BUILD=0
+RUN if [ "$SKIP_SERVER_BUILD" != "1" ]; then pnpm --filter @paperclipai/server build; fi
 RUN test -f server/dist/index.js || (echo "ERROR: server build output missing" && exit 1)
 
 FROM base AS production
