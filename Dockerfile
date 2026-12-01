@@ -47,9 +47,14 @@ RUN pnpm install --frozen-lockfile
 
 FROM base AS build
 WORKDIR /app
+# Cap the Node heap: this VPS has 4 GB RAM and a 6 GB image build previously
+# thrashed into swap and rebooted the host. 1.5 GB is enough for Vite/tsc here.
+ENV NODE_OPTIONS=--max-old-space-size=1536
 COPY --from=deps /app /app
 COPY . .
-RUN pnpm --filter @paperclipai/ui build
+# Typechecking is enforced by CI/dev (`pnpm -r typecheck`); the image only
+# needs the Vite bundle. Keeping `tsc -b` here doubled peak memory/time.
+RUN pnpm --filter @paperclipai/ui exec vite build
 RUN pnpm --filter @paperclipai/plugin-sdk build
 RUN pnpm --filter @paperclipai/server build
 RUN test -f server/dist/index.js || (echo "ERROR: server build output missing" && exit 1)
