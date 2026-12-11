@@ -52,8 +52,10 @@ export const queryKeys = {
   },
   teams: {
     list: (companyId: string) => ["teams", companyId] as const,
-    detail: (teamId: string) => ["teams", "detail", teamId] as const,
-    agents: (teamId: string) => ["teams", teamId, "agents"] as const,
+    detail: (companyId: string, teamId: string) =>
+      ["teams", companyId, "detail", teamId] as const,
+    agents: (companyId: string, teamId: string) =>
+      ["teams", companyId, teamId, "agents"] as const,
   },
   harness: {
     overview: (companyId: string) => ["harness", companyId, "overview"] as const,
@@ -133,7 +135,7 @@ export const queryKeys = {
       query: { path: string; workspace?: string; projectId?: string | null; workspaceId?: string | null },
     ) =>
       ["issues", "file-resources", issueId, "content", query] as const,
-    structuredCard: (issueId: string) => ["issues", "structured-card", issueId] as const,
+    structuredCard: (issueId: string, soulEnabled?: boolean) => ["issues", "structured-card", issueId, soulEnabled ?? "any"] as const,
     structuredCards: (issueId: string) => ["issues", "structured-cards", issueId] as const,
   },
   routines: {

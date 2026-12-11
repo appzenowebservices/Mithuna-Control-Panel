@@ -897,6 +897,20 @@
       "when": 1796041811746,
       "tag": "0127_governed_creation",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1796795236025,
+      "tag": "0128_issue_soul",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796821882442,
+      "tag": "0129_youthful_secret_warriors",
+      "breakpoints": true
     }
   ]
 }

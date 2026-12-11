@@ -4,6 +4,7 @@ import {
   buildContinuationSummaryMarkdown,
   continuationSummaryParksExecutor,
   extractContinuationSummaryNextAction,
+  shouldRefreshContinuationSummary,
 } from "../services/issue-continuation-summary.js";
 
 describe("issue continuation summaries", () => {
@@ -111,5 +112,48 @@ describe("issue continuation summaries", () => {
     ].join("\n");
 
     expect(continuationSummaryParksExecutor(body)).toBe(false);
+  });
+});
+
+describe("shouldRefreshContinuationSummary", () => {
+  it("refreshes on failed runs and for the first summary", () => {
+    expect(
+      shouldRefreshContinuationSummary({
+        runStatus: "failed",
+        issueStatus: "in_progress",
+        hasExisting: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldRefreshContinuationSummary({
+        runStatus: "succeeded",
+        issueStatus: "in_progress",
+        hasExisting: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("refreshes when the issue is waiting on a human or blocker", () => {
+    for (const issueStatus of ["blocked", "in_review"]) {
+      expect(
+        shouldRefreshContinuationSummary({
+          runStatus: "succeeded",
+          issueStatus,
+          hasExisting: true,
+        }),
+      ).toBe(true);
+    }
+  });
+
+  it("does not rewrite run memory on a successful active run", () => {
+    for (const issueStatus of ["in_progress", "todo", "done"]) {
+      expect(
+        shouldRefreshContinuationSummary({
+          runStatus: "succeeded",
+          issueStatus,
+          hasExisting: true,
+        }),
+      ).toBe(false);
+    }
   });
 });

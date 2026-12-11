@@ -237,7 +237,7 @@ export type {
   DocumentTextRange,
   UpdateDocumentAnnotationThreadRequest,
 } from "./document-annotation.js";
-export type { Project, ProjectBudgetSummary, ProjectCodebase, ProjectCodebaseOrigin, ProjectGoalRef, ProjectManagedByPlugin, ProjectWorkspace } from "./project.js";
+export type { Project, ProjectBudgetSummary, ProjectCodebase, ProjectCodebaseOrigin, ProjectGoalRef, ProjectManagedByPlugin, ProjectWorkspace, ProjectPerson, ProjectPersonAgent, ProjectPeopleResponse } from "./project.js";
 export type {
   CompanySearchHighlight,
   CompanySearchArtifactSummary,
@@ -590,6 +590,7 @@ export type {
   IssueStructuredCard,
   StructuredCardPayload,
   StructuredCardScenarioCode,
+  StructuredCardSoul,
 } from "./issue-structured-card.js";
 export { STRUCTURED_CARD_SCENARIO_CODES } from "./issue-structured-card.js";
 export type {

@@ -32,7 +32,18 @@ vi.mock("../api/agents", () => ({
 
 vi.mock("../components/AgentIconPicker", () => ({
   AgentIcon: () => <span data-testid="agent-icon" />,
+  isAgentImageIcon: () => false,
 }));
+
+function parseTransform(value: string) {
+  const match = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/.exec(value);
+  if (!match) throw new Error(`Unexpected transform: ${value}`);
+  return {
+    x: Number(match[1]),
+    y: Number(match[2]),
+    scale: Number(match[3]),
+  };
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -209,6 +220,7 @@ describe("OrgChart mobile gestures", () => {
 
   it("pans the chart with one-finger touch drag", async () => {
     const { viewport, layer } = await renderOrgChart();
+    const initial = parseTransform(layer.style.transform);
 
     await act(async () => {
       viewport.dispatchEvent(createTouchEvent("touchstart", [{ clientX: 100, clientY: 100 }]));
@@ -216,7 +228,10 @@ describe("OrgChart mobile gestures", () => {
       viewport.dispatchEvent(createTouchEvent("touchend", []));
     });
 
-    expect(layer.style.transform).toBe("translate(50px, 105px) scale(1)");
+    const after = parseTransform(layer.style.transform);
+    expect(after.x).toBeCloseTo(initial.x + 30, 5);
+    expect(after.y).toBeCloseTo(initial.y + 45, 5);
+    expect(after.scale).toBeCloseTo(initial.scale, 5);
   });
 
   it("suppresses card navigation after a touch pan", async () => {
@@ -247,6 +262,7 @@ describe("OrgChart mobile gestures", () => {
   });
   it("pinch-zooms toward the touch center", async () => {
     const { viewport, layer } = await renderOrgChart();
+    const initial = parseTransform(layer.style.transform);
 
     await act(async () => {
       viewport.dispatchEvent(createTouchEvent("touchstart", [
@@ -260,6 +276,9 @@ describe("OrgChart mobile gestures", () => {
       viewport.dispatchEvent(createTouchEvent("touchend", []));
     });
 
-    expect(layer.style.transform).toBe("translate(-45px, 40px) scale(1.5)");
+    const after = parseTransform(layer.style.transform);
+    expect(after.scale).toBeCloseTo(initial.scale * 1.5, 5);
+    expect(after.x).toBeCloseTo(1.5 * initial.x - 75, 5);
+    expect(after.y).toBeCloseTo(1.5 * initial.y - 50, 5);
   });
 });

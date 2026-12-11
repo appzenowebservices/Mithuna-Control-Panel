@@ -4,13 +4,17 @@ import {
   agents,
   agentMemberships,
   authUsers,
+  companies,
   companyMemberships,
+  projectMemberships,
   projects as projectsTable,
   teamMemberships,
   teams as teamsTable,
 } from "@paperclipai/db";
 import type { TeamMember, TeamMembershipRole } from "@paperclipai/shared";
 import { conflict, notFound } from "../errors.js";
+import { logger } from "../middleware/logger.js";
+import { sendTeamAssignmentEmail } from "./welcome-email.js";
 
 type TeamRow = typeof teamsTable.$inferSelect;
 
@@ -181,7 +185,7 @@ async getById(id: string): Promise<TeamRow | null> {
         agentIds: string[];
       }): Promise<TeamMember> {
         const team = await db
-          .select({ id: teamsTable.id, companyId: teamsTable.companyId })
+          .select({ id: teamsTable.id, companyId: teamsTable.companyId, name: teamsTable.name })
           .from(teamsTable)
           .where(eq(teamsTable.id, input.teamId))
           .then((rows) => rows[0] ?? null);
@@ -216,6 +220,18 @@ async getById(id: string): Promise<TeamRow | null> {
         }
 
         const now = new Date();
+        const existingMembership = await db
+          .select({ id: teamMemberships.id })
+          .from(teamMemberships)
+          .where(
+            and(
+              eq(teamMemberships.teamId, input.teamId),
+              eq(teamMemberships.principalType, "user"),
+              eq(teamMemberships.principalId, user.id),
+            ),
+          )
+          .then((rows) => rows[0] ?? null);
+
         await db
           .insert(teamMemberships)
           .values({
@@ -239,26 +255,55 @@ async getById(id: string): Promise<TeamRow | null> {
             },
           });
 
-        const validAgentIds = input.agentIds.length > 0
-          ? await db
-              .select({ id: agents.id })
-              .from(agents)
-              .where(
-                and(
-                  eq(agents.companyId, input.companyId),
-                  eq(agents.teamId, input.teamId),
-                  inArray(agents.id, input.agentIds),
-                ),
-              )
-              .then((rows) => rows.map((row) => row.id))
-          : [];
+        const teamProjects = await db
+          .select({ id: projectsTable.id, name: projectsTable.name })
+          .from(projectsTable)
+          .where(
+            and(
+              eq(projectsTable.companyId, input.companyId),
+              eq(projectsTable.teamId, input.teamId),
+            ),
+          );
 
-        for (const agentId of validAgentIds) {
+        for (const project of teamProjects) {
+          await db
+            .insert(projectMemberships)
+            .values({
+              companyId: input.companyId,
+              projectId: project.id,
+              userId: user.id,
+              state: "joined",
+              updatedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [
+                projectMemberships.companyId,
+                projectMemberships.userId,
+                projectMemberships.projectId,
+              ],
+              set: { state: "joined", updatedAt: now },
+            });
+        }
+
+        const teamAgents = await db
+          .select({ id: agents.id, name: agents.name, status: agents.status })
+          .from(agents)
+          .where(and(eq(agents.companyId, input.companyId), eq(agents.teamId, input.teamId)));
+        const assignableAgents = teamAgents.filter(
+          (agent) => agent.status !== "terminated" && agent.status !== "pending_approval",
+        );
+        const requestedAgentIds = new Set(input.agentIds);
+        const assignedAgents =
+          input.agentIds.length > 0
+            ? assignableAgents.filter((agent) => requestedAgentIds.has(agent.id))
+            : assignableAgents;
+
+        for (const agent of assignedAgents) {
           await db
             .insert(agentMemberships)
             .values({
               companyId: input.companyId,
-              agentId,
+              agentId: agent.id,
               userId: user.id,
               state: "joined",
               updatedAt: now,
@@ -271,6 +316,26 @@ async getById(id: string): Promise<TeamRow | null> {
               ],
               set: { state: "joined", updatedAt: now },
             });
+        }
+
+        if (!existingMembership) {
+          const company = await db
+            .select({ name: companies.name })
+            .from(companies)
+            .where(eq(companies.id, input.companyId))
+            .then((rows) => rows[0] ?? null);
+          void sendTeamAssignmentEmail(
+            {
+              email: user.email,
+              name: user.name,
+              companyName: company?.name ?? null,
+              teamName: team.name,
+              projectNames: teamProjects.map((project) => project.name),
+              agentNames: assignedAgents.map((agent) => agent.name),
+              membershipRole: input.membershipRole,
+            },
+            logger,
+          ).catch(() => {});
         }
 
         const members = await this.listMembers(input.companyId, input.teamId);
@@ -303,6 +368,29 @@ async getById(id: string): Promise<TeamRow | null> {
                 eq(agentMemberships.companyId, companyId),
                 eq(agentMemberships.userId, userId),
                 inArray(agentMemberships.agentId, teamAgentIds),
+              ),
+            );
+        }
+
+        const teamProjectIds = await db
+          .select({ id: projectsTable.id })
+          .from(projectsTable)
+          .where(
+            and(
+              eq(projectsTable.companyId, companyId),
+              eq(projectsTable.teamId, teamId),
+            ),
+          )
+          .then((rows) => rows.map((row) => row.id));
+
+        if (teamProjectIds.length > 0) {
+          await db
+            .delete(projectMemberships)
+            .where(
+              and(
+                eq(projectMemberships.companyId, companyId),
+                eq(projectMemberships.userId, userId),
+                inArray(projectMemberships.projectId, teamProjectIds),
               ),
             );
         }

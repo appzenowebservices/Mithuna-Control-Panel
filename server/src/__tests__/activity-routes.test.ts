@@ -37,6 +37,17 @@ vi.mock("../services/index.js", () => ({
   heartbeatService: () => mockHeartbeatService,
 }));
 
+vi.mock("../services/resource-scope.js", () => ({
+  getBoardResourceScope: async () => ({
+    scoped: false,
+    userId: null,
+    projectIds: new Set(),
+    agentIds: new Set(),
+    teamIds: new Set(),
+    teamRoles: new Map(),
+  }),
+}));
+
 async function createApp(
   actor: Record<string, unknown> = {
     type: "board",

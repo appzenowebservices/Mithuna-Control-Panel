@@ -274,6 +274,7 @@ export function applyOptimisticIssueFieldUpdate(
 
   assign("status");
   assign("priority");
+  assign("soulEnabled");
   assign("assigneeAgentId");
   assign("assigneeUserId");
   assign("projectId");

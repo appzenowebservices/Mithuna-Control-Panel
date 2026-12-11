@@ -57,6 +57,7 @@ export function resolveKanbanTargetStatus(overId: string, issues: Issue[]): Issu
 interface Agent {
   id: string;
   name: string;
+  icon?: string | null;
 }
 
 interface KanbanBoardProps {
@@ -272,9 +273,10 @@ function KanbanCard({
         <div className="flex items-center gap-2 min-w-0">
           <PriorityIcon priority={issue.priority} />
           {issue.assigneeAgentId && (() => {
-            const name = agentName(issue.assigneeAgentId);
+            const agent = agents?.find((entry) => entry.id === issue.assigneeAgentId);
+            const name = agent?.name ?? agentName(issue.assigneeAgentId);
             return name ? (
-              <Identity name={name} size="xs" />
+              <Identity name={name} agentIcon={agent?.icon ?? null} size="sm" />
             ) : (
               <span className="text-xs text-muted-foreground font-mono">
                 {issue.assigneeAgentId.slice(0, 8)}

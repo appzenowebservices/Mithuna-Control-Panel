@@ -150,6 +150,7 @@ vi.mock("@/components/ui/tooltip", () => ({
 
 vi.mock("./AgentIconPicker", () => ({
   AgentIcon: () => null,
+  isAgentImageIcon: () => false,
 }));
 
 vi.mock("./StatusBadge", () => ({

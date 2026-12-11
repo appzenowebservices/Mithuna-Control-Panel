@@ -373,6 +373,7 @@ function shouldSuppressSinglePreviousSiblingBlockerChip(
 interface Agent {
   id: string;
   name: string;
+  icon?: string | null;
 }
 
 type CreatorOption = {
@@ -767,6 +768,11 @@ export function IssuesList({
   const agentName = useCallback((id: string | null) => {
     if (!id || !agents) return null;
     return agents.find((a) => a.id === id)?.name ?? null;
+  }, [agents]);
+
+  const agentIcon = useCallback((id: string | null) => {
+    if (!id || !agents) return undefined;
+    return agents.find((a) => a.id === id)?.icon ?? null;
   }, [agents]);
 
   const companyUserLabelMap = useMemo(
@@ -1900,7 +1906,12 @@ export function IssuesList({
                                       onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
                                     >
                                       {issue.assigneeAgentId && agentName(issue.assigneeAgentId) ? (
-                                        <Identity name={agentName(issue.assigneeAgentId)!} size="sm" className="min-w-0" />
+                                        <Identity
+                                          name={agentName(issue.assigneeAgentId)!}
+                                          agentIcon={agentIcon(issue.assigneeAgentId)}
+                                          size="default"
+                                          className="min-w-0"
+                                        />
                                       ) : issue.assigneeUserId ? (
                                         <Identity
                                           name={assigneeUserLabel ?? "User"}

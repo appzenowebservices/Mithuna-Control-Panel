@@ -125,6 +125,7 @@ import {
   continuationSummaryParksExecutor,
   getIssueContinuationSummaryDocument,
   refreshIssueContinuationSummary,
+  shouldRefreshContinuationSummary,
 } from "./issue-continuation-summary.js";
 import { executionWorkspaceService, mergeExecutionWorkspaceConfig } from "./execution-workspaces.js";
 import { workspaceOperationService } from "./workspace-operations.js";
@@ -3733,6 +3734,7 @@ export function heartbeatService(db: Db, options: HeartbeatServiceOptions = {}) 
         description: issues.description,
         status: issues.status,
         workMode: issues.workMode,
+        soulEnabled: issues.soulEnabled,
         priority: issues.priority,
         projectId: issues.projectId,
         projectWorkspaceId: issues.projectWorkspaceId,
@@ -5477,6 +5479,7 @@ export function heartbeatService(db: Db, options: HeartbeatServiceOptions = {}) 
         assigneeAgentId: issues.assigneeAgentId,
         assigneeUserId: issues.assigneeUserId,
         executionState: issues.executionState,
+        billingCode: issues.billingCode,
         projectId: issues.projectId,
       })
       .from(issues)
@@ -5842,6 +5845,21 @@ export function heartbeatService(db: Db, options: HeartbeatServiceOptions = {}) 
     const issueId = readNonEmptyString(contextSnapshot.issueId);
     if (!issueId) return null;
     try {
+      const [issueRow, existingSummary] = await Promise.all([
+        db
+          .select({ status: issues.status })
+          .from(issues)
+          .where(eq(issues.id, issueId))
+          .then((rows) => rows[0] ?? null),
+        getIssueContinuationSummaryDocument(db, issueId),
+      ]);
+      if (!shouldRefreshContinuationSummary({
+        runStatus: run.status,
+        issueStatus: issueRow?.status ?? null,
+        hasExisting: Boolean(existingSummary),
+      })) {
+        return existingSummary;
+      }
       return await refreshIssueContinuationSummary({
         db,
         issueId,
@@ -8773,6 +8791,7 @@ export function heartbeatService(db: Db, options: HeartbeatServiceOptions = {}) 
           status: issueContext.status,
           priority: issueContext.priority,
           workMode: issueContext.workMode,
+          soulEnabled: issueContext.soulEnabled,
           description: issueContext.description,
           projectId: issueContext.projectId,
           projectWorkspaceId: issueContext.projectWorkspaceId,
@@ -8854,6 +8873,7 @@ export function heartbeatService(db: Db, options: HeartbeatServiceOptions = {}) 
         title: issueRef.title,
         description: issueRef.description,
         workMode: issueRef.workMode,
+        soulEnabled: issueRef.soulEnabled,
       };
     } else {
       delete context.paperclipIssue;

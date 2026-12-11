@@ -28,6 +28,8 @@ export function buildOnboardingProjectPayload(goalId: string | null) {
   return {
     name: ONBOARDING_PROJECT_NAME,
     status: "in_progress" as const,
+    // Onboarding creates a company-wide starter project before any teams exist.
+    teamId: null,
     ...(goalId ? { goalIds: [goalId] } : {}),
   };
 }

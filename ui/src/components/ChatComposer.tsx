@@ -71,6 +71,8 @@ export interface ChatComposerProps {
   autoFocus?: boolean;
   /** Accessible label for the send button. */
   sendLabel?: string;
+  /** Extra classes for the send button (e.g. a round chat-app button). */
+  sendButtonClassName?: string;
   /**
    * When provided, an attach button, drag-and-drop, and the attachment chip list
    * render. The parent owns the actual upload and reflects progress back through
@@ -122,6 +124,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     surface = "card",
     autoFocus = false,
     sendLabel = "Send message",
+    sendButtonClassName,
     onAttachFiles,
     attachments = [],
     attaching = false,
@@ -370,6 +373,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
             canSend
               ? "bg-foreground text-background hover:opacity-90"
               : "bg-accent text-muted-foreground",
+            sendButtonClassName,
           )}
         >
           {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}

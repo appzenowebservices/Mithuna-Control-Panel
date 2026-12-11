@@ -176,6 +176,7 @@ export const agentsApi = {
       coordinateSystem?: "SIDEREAL" | "TROPICAL";
       useNow?: boolean;
       filePath?: string;
+      sourceUserId?: string;
     },
     companyId?: string,
   ) =>

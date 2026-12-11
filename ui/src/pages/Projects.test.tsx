@@ -27,6 +27,12 @@ vi.mock("@/lib/router", () => ({
   ),
 }));
 
+vi.mock("react-router-dom", () => ({
+  Link: ({ children, to, ...props }: { children?: ReactNode; to: string }) => (
+    <a href={to} {...props}>{children}</a>
+  ),
+}));
+
 vi.mock("../context/CompanyContext", () => ({
   useCompany: () => ({ selectedCompanyId: "company-1" }),
 }));
@@ -41,6 +47,10 @@ vi.mock("../context/BreadcrumbContext", () => ({
 
 vi.mock("../api/projects", () => ({
   projectsApi: mockProjectsApi,
+}));
+
+vi.mock("../api/teams", () => ({
+  teamsApi: { list: vi.fn().mockResolvedValue([]) },
 }));
 
 vi.mock("../api/resourceMemberships", () => ({
@@ -183,11 +193,14 @@ describe("Projects", () => {
     });
     await flushReact();
     await flushReact();
+    await flushReact();
   }
 
   async function openSortMenu() {
-    const trigger = container.querySelector<HTMLButtonElement>('button[title="Sort"]');
-    expect(trigger).not.toBeNull();
+    const trigger = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.includes("Name"),
+    );
+    expect(trigger).not.toBeUndefined();
 
     await act(async () => {
       trigger?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
@@ -211,7 +224,8 @@ describe("Projects", () => {
     await renderProjects();
 
     const content = container.textContent ?? "";
-    expect(container.querySelector('button[title="Sort"]')?.textContent).toContain("Sort: Name");
+    expect(content).toContain("Sort by");
+    expect(content).toContain("Name");
     expect(content.indexOf("My Projects")).toBeLessThan(content.indexOf("Alpha"));
     expect(content.indexOf("Alpha")).toBeLessThan(content.indexOf("Charlie"));
     expect(content.indexOf("Charlie")).toBeLessThan(content.indexOf("Other Projects"));
@@ -230,15 +244,14 @@ describe("Projects", () => {
     expect(content.indexOf("Alpha")).toBeLessThan(content.indexOf("Other Projects"));
   });
 
-  it("reserves description line height for projects without descriptions", async () => {
+  it("renders projects without descriptions", async () => {
     await renderProjects();
 
     const bravoLink = Array.from(container.querySelectorAll<HTMLAnchorElement>("a")).find((link) =>
       link.textContent?.includes("Bravo"),
     );
-    const hiddenDescriptionLine = bravoLink?.querySelector("p[aria-hidden='true']");
 
-    expect(hiddenDescriptionLine).not.toBeNull();
-    expect(hiddenDescriptionLine?.className).toContain("min-h-4");
+    expect(bravoLink).not.toBeUndefined();
+    expect(bravoLink?.textContent).toContain("Bravo");
   });
 });

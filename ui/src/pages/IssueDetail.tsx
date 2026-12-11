@@ -1305,13 +1305,9 @@ function IssueDetailActivityTab({
 }
 
 function StructuredCardSection({ issueId }: { issueId: string }) {
-  const [soulOn, setSoulOn] = useState(() => {
-    try { return localStorage.getItem(`soul:${issueId}`) === "on"; } catch { return false; }
-  });
-  useEffect(() => { try { localStorage.setItem(`soul:${issueId}`, soulOn ? "on" : "off"); } catch {} }, [issueId, soulOn]);
   const { data: latest } = useQuery({
-    queryKey: queryKeys.issues.structuredCard(issueId),
-    queryFn: () => issuesApi.getStructuredCard(issueId),
+    queryKey: queryKeys.issues.structuredCard(issueId, false),
+    queryFn: () => issuesApi.getStructuredCard(issueId, false),
   });
   const { data: history } = useQuery({
     queryKey: queryKeys.issues.structuredCards(issueId),
@@ -1322,23 +1318,11 @@ function StructuredCardSection({ issueId }: { issueId: string }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Structured Work Card</h3>
-        <label className="flex items-center gap-2 text-xs cursor-pointer">
-          <span className={soulOn ? "font-bold text-primary" : "text-muted-foreground"}>SOUL</span>
-          <button type="button" role="switch" aria-checked={soulOn} onClick={() => setSoulOn(v=>!v)} className={cn("relative inline-flex h-5 w-9 items-center rounded-full transition-colors", soulOn ? "bg-violet-600" : "bg-muted")}><span className={cn("inline-block h-4 w-4 transform rounded-full bg-white transition-transform", soulOn ? "translate-x-4" : "translate-x-0.5")} /></button>
-          <span className="text-[10px] text-muted-foreground">{soulOn ? "ON" : "OFF"}</span>
-        </label>
+        <span className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground/60">Mechanical task output</span>
       </div>
-      {soulOn ? (
-        <div className="rounded-2xl border border-violet-500/20 bg-violet-500/5 p-6 text-center relative overflow-hidden">
-          <div className="absolute inset-0 backdrop-blur-sm bg-white/30 dark:bg-black/20" />
-          <div className="relative space-y-2">
-            <p className="text-sm font-black text-violet-700 dark:text-violet-300">✦ Soul reincarnating soon</p>
-            <p className="text-xs text-muted-foreground">Upcoming feature — personality-aware structured responses while SOUL is ON.</p>
-          </div>
-        </div>
-      ) : latest ? (
+      {latest ? (
         <>
-          <IssueStructuredCard payload={latest.payload as never} soulEnabled={false} />
+          <IssueStructuredCard payload={latest.payload as never} soulEnabled={latest.soulEnabled} />
           {history && history.length > 1 && (
             <div className="space-y-2">
               <button type="button" onClick={() => setHistoryOpen(v=>!v)} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
@@ -1351,10 +1335,13 @@ function StructuredCardSection({ issueId }: { issueId: string }) {
                       <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                         <span className="font-mono">{new Date(c.createdAt).toLocaleString()}</span>
                         <span className="rounded-full border bg-secondary px-1.5 py-0.5 text-[10px] font-bold">{c.scenarioCode}</span>
+                        <span className={cn("rounded-full border px-1.5 py-0.5 text-[10px] font-bold", c.soulEnabled ? "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300" : "bg-secondary")}>
+                          {c.soulEnabled ? "SOUL" : "STRUCTURED"}
+                        </span>
                         <span className="ml-auto">{c.agentId?.slice(0,8)}</span>
                       </div>
                       <div className="mt-2 scale-[0.92] origin-top-left">
-                        <IssueStructuredCard payload={c.payload as never} />
+                        <IssueStructuredCard payload={c.payload as never} soulEnabled={c.soulEnabled} />
                       </div>
                     </div>
                   ))}
@@ -1365,7 +1352,7 @@ function StructuredCardSection({ issueId }: { issueId: string }) {
         </>
       ) : (
         <GlassCard className="p-4 text-center text-sm text-muted-foreground">
-          No structured response yet — agent will post a categorized card (SOUL OFF) on next run. Chat below is live.
+          No structured response yet — agent will post a categorized card on next run. Chat below is live.
         </GlassCard>
       )}
     </div>
@@ -4263,7 +4250,7 @@ export function IssueDetail() {
         <div className="flex items-center gap-2 min-w-0">
           {issue.assigneeAgentId ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-xs font-semibold">
-              <AgentIcon icon={agentMap.get(issue.assigneeAgentId)?.icon} className="h-4 w-4" />
+              <AgentIcon icon={agentMap.get(issue.assigneeAgentId)?.icon} className="h-5 w-5" />
               {agentMap.get(issue.assigneeAgentId)?.name ?? issue.assigneeAgentId.slice(0,8)}
             </span>
           ) : issue.assigneeUserId ? (
@@ -4491,7 +4478,7 @@ export function IssueDetail() {
                     {treePreviewAffectedAgentRows.map(({ agentId, agent }) => (
                       <div key={agentId} className="flex items-center gap-2 rounded-sm px-1 py-1 text-sm hover:bg-accent/50">
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-background">
-                          <AgentIcon icon={agent?.icon} className="h-3.5 w-3.5 text-muted-foreground" />
+                          <AgentIcon icon={agent?.icon} className="h-5 w-5 text-muted-foreground" />
                         </span>
                         <span className="min-w-0 flex-1 truncate">{agent?.name ?? agentId.slice(0, 8)}</span>
                       </div>

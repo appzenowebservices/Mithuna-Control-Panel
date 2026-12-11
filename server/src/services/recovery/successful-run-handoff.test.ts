@@ -101,6 +101,17 @@ describe("successful run handoff decision", () => {
     });
   });
 
+  it("does not queue a task disposition handoff for an agent chat issue", () => {
+    expect(decide({ issue: { ...issue, billingCode: "agent_chat" } as any })).toEqual({
+      kind: "skip",
+      reason: "agent chat issue does not require task disposition",
+    });
+    expect(decide({ issue: { ...issue, title: "Chat with Noor" } as any })).toEqual({
+      kind: "skip",
+      reason: "agent chat issue does not require task disposition",
+    });
+  });
+
   it("does not queue when a successful run records an accepted next-action path", () => {
     expect(decide({ issue: { ...issue, status: "in_review" } as any })).toEqual({
       kind: "skip",

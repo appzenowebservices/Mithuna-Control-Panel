@@ -114,6 +114,13 @@ const projectFields = {
   archivedAt: z.string().datetime().optional().nullable(),
 };
 
+export const addProjectPersonSchema = z.object({
+  email: z.string().email(),
+  agentIds: z.array(z.string().uuid()).optional().default([]),
+});
+
+export type AddProjectPerson = z.infer<typeof addProjectPersonSchema>;
+
 export const createProjectSchema = z.object({
   ...projectFields,
   workspace: createProjectWorkspaceSchema.optional(),

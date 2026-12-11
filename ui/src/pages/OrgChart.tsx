@@ -9,17 +9,17 @@ import { agentUrl } from "../lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "../components/EmptyState";
 import { PageSkeleton } from "../components/PageSkeleton";
-import { AgentIcon } from "../components/AgentIconPicker";
+import { AgentAvatar } from "../components/AgentAvatar";
 import { Download, GitBranch, Maximize2, Minus, Network, Plus, Upload } from "lucide-react";
 import { AGENT_ROLE_LABELS, type Agent } from "@paperclipai/shared";
 import { PageHeader } from "../components/design-system";
 
 // Layout constants
-const CARD_W = 200;
-const CARD_H = 100;
-const GAP_X = 32;
-const GAP_Y = 80;
-const PADDING = 60;
+const CARD_W = 260;
+const CARD_H = 140;
+const GAP_X = 44;
+const GAP_Y = 100;
+const PADDING = 80;
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2;
 const TOUCH_MOVE_THRESHOLD = 6;
@@ -89,23 +89,47 @@ function layoutTree(node: OrgNode, x: number, y: number): LayoutNode {
   };
 }
 
-/** Layout all root nodes side by side. */
+/** Compute the height each subtree needs. */
+function subtreeHeight(node: OrgNode): number {
+  if (node.reports.length === 0) return CARD_H;
+  return CARD_H + GAP_Y + Math.max(...node.reports.map(subtreeHeight));
+}
+
+/**
+ * Layout root nodes in rows of at most 4. A flat company with many roots
+ * otherwise becomes one very wide row and the fit-to-screen zoom shrinks every
+ * card to unreadable sizes. Wrapping keeps the cards large while still showing
+ * the whole forest.
+ */
 function layoutForest(roots: OrgNode[]): LayoutNode[] {
   if (roots.length === 0) return [];
 
-  const totalW = roots.reduce((sum, r) => sum + subtreeWidth(r), 0);
-  const gaps = (roots.length - 1) * GAP_X;
-  let x = PADDING;
-  const y = PADDING;
-
-  const result: LayoutNode[] = [];
-  for (const root of roots) {
-    const w = subtreeWidth(root);
-    result.push(layoutTree(root, x, y));
-    x += w + GAP_X;
+  const MAX_ROOTS_PER_ROW = 4;
+  const rows: OrgNode[][] = [];
+  for (let index = 0; index < roots.length; index += MAX_ROOTS_PER_ROW) {
+    rows.push(roots.slice(index, index + MAX_ROOTS_PER_ROW));
   }
 
-  // Compute bounds and return
+  const rowWidths = rows.map(
+    (row) =>
+      row.reduce((sum, root) => sum + subtreeWidth(root), 0) +
+      (row.length - 1) * GAP_X,
+  );
+  const maxRowWidth = Math.max(...rowWidths);
+
+  const result: LayoutNode[] = [];
+  let y = PADDING;
+  rows.forEach((row, rowIndex) => {
+    const rowWidth = rowWidths[rowIndex]!;
+    const rowHeight = Math.max(...row.map(subtreeHeight));
+    let x = PADDING + (maxRowWidth - rowWidth) / 2;
+    for (const root of row) {
+      result.push(layoutTree(root, x, y));
+      x += subtreeWidth(root) + GAP_X;
+    }
+    y += rowHeight + GAP_Y;
+  });
+
   return result;
 }
 
@@ -250,10 +274,12 @@ export function OrgChart() {
     const containerW = container.clientWidth;
     const containerH = container.clientHeight;
 
-    // Fit chart to container
+    // Fit chart to container, but keep the cards readable. A forest with many
+    // roots is wider than the canvas; start slightly zoomed in and let the
+    // operator pan, with the Fit button available for the full overview.
     const scaleX = (containerW - 40) / bounds.width;
     const scaleY = (containerH - 40) / bounds.height;
-    const fitZoom = Math.min(scaleX, scaleY, 1);
+    const fitZoom = Math.max(0.7, Math.min(scaleX, scaleY, 1));
 
     const chartW = bounds.width * fitZoom;
     const chartH = bounds.height * fitZoom;
@@ -582,7 +608,7 @@ export function OrgChart() {
               <div
                 key={node.id}
                 data-org-card
-                className="absolute bg-card/90 border-2 border-border/70 rounded-2xl shadow-xl backdrop-blur-md hover:border-primary/40 hover:shadow-2xl transition-[box-shadow,border-color] duration-150 cursor-pointer select-none"
+                className="absolute bg-card border-2 border-border/80 rounded-3xl shadow-xl backdrop-blur-md hover:border-primary/50 hover:shadow-2xl transition-[box-shadow,border-color] duration-150 cursor-pointer select-none"
                 style={{
                   left: node.x,
                   top: node.y,
@@ -597,32 +623,30 @@ export function OrgChart() {
                   e.stopPropagation();
                 }}
               >
-                <div className="flex items-center px-4 py-3 gap-3">
+                <div className="flex items-center px-5 py-4 gap-4">
                   {/* Agent icon + status dot */}
                   <div className="relative shrink-0">
-                    <div className="w-9 h-9 rounded-full bg-primary/15 flex items-center justify-center">
-                      <AgentIcon icon={agent?.icon} className="h-4.5 w-4.5 text-primary" />
-                    </div>
+                    <AgentAvatar name={node.name} icon={agent?.icon} size="xl" />
                     <span
-                      className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-card"
+                      className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-card"
                       style={{ backgroundColor: dotColor }}
                     />
                   </div>
                   {/* Name + role + adapter type */}
                   <div className="flex flex-col items-start min-w-0 flex-1">
-                    <span className="text-sm font-semibold text-foreground leading-tight">
+                    <span className="text-lg font-bold text-foreground leading-tight">
                       {node.name}
                     </span>
-                    <span className="text-[11px] text-muted-foreground leading-tight mt-0.5">
+                    <span className="text-sm font-medium text-muted-foreground leading-tight mt-1">
                       {agent?.title ?? roleLabel(node.role)}
                     </span>
                     {agent && (
-                      <span className="text-[10px] text-muted-foreground/60 font-mono leading-tight mt-1">
+                      <span className="text-xs font-medium text-muted-foreground/70 font-mono leading-tight mt-1.5">
                         {getAdapterLabel(agent.adapterType)}
                       </span>
                     )}
                     {agent && agent.capabilities && (
-                      <span className="text-[10px] text-muted-foreground/80 leading-tight mt-1 line-clamp-2">
+                      <span className="text-sm text-muted-foreground/85 leading-tight mt-1.5 line-clamp-2">
                         {agent.capabilities}
                       </span>
                     )}

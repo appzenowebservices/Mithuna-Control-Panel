@@ -64,6 +64,7 @@ vi.mock("../components/AgentBubbleActionRow", () => ({
 }));
 vi.mock("../components/AgentIconPicker", () => ({
   AgentIcon: () => null,
+  isAgentImageIcon: () => false,
 }));
 vi.mock("@/components/ui/tooltip", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,

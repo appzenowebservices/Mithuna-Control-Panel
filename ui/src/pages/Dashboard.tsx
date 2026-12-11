@@ -376,7 +376,15 @@ export function Dashboard() {
                             {issue.assigneeAgentId && (() => {
                               const name = agentName(issue.assigneeAgentId);
                               return name
-                                ? <span className="hidden sm:inline-flex"><Identity name={name} size="sm" /></span>
+                                ? (
+                                  <span className="hidden sm:inline-flex">
+                                    <Identity
+                                      name={name}
+                                      agentIcon={agentMap.get(issue.assigneeAgentId)?.icon ?? null}
+                                      size="default"
+                                    />
+                                  </span>
+                                )
                                 : null;
                             })()}
                             <span className="text-xs font-bold text-muted-foreground sm:hidden">&middot;</span>

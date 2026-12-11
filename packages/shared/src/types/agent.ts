@@ -106,6 +106,15 @@ export interface Agent {
   createdByActorId?: string | null;
   createdByModel?: string | null;
   createdBySource?: string | null;
+  /** Whether this agent may use a SOUL persona. A soul file may still be missing. */
+  soulEnabled?: boolean;
+  /** Manual ensoulment data — populated by the persona generator. */
+  natalBirthDateTime?: Date | string | null;
+  natalLatitude?: number | null;
+  natalLongitude?: number | null;
+  natalCoordinateSystem?: string | null;
+  natalChartVectors?: Record<string, number> | null;
+  natalChartRaw?: Record<string, unknown> | null;
   orgChainHealth?: AgentOrgChainHealth;
   createdAt: Date;
   updatedAt: Date;

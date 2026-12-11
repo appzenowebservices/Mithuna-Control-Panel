@@ -2,7 +2,13 @@ import { Router } from "express";
 import type { Db } from "@paperclipai/db";
 import { addTeamMemberSchema, createTeamSchema, updateTeamSchema } from "@paperclipai/shared";
 import { validate } from "../middleware/validate.js";
-import { logActivity } from "../services/index.js";
+import { agentService, logActivity, projectService } from "../services/index.js";
+import {
+  getBoardResourceScope,
+  isScopedBoardSession,
+  scopeAllowsTeam,
+} from "../services/resource-scope.js";
+import { badRequest, conflict, forbidden } from "../errors.js";
 import {
   creationActivityDetails,
   creationActorFromRequest,
@@ -14,18 +20,64 @@ import { assertCompanyAccess, getActorInfo } from "./authz.js";
 export function teamRoutes(db: Db) {
   const router = Router();
   const teams = teamService(db);
+  const projects = projectService(db);
+  const agents = agentService(db);
+
+  async function canManageTeam(
+    req: import("express").Request,
+    companyId: string,
+    teamId: string,
+  ) {
+    if (!isScopedBoardSession(req, companyId)) return true;
+    const scope = await getBoardResourceScope(db, req, companyId);
+    return scope.teamRoles.get(teamId) === "lead";
+  }
+
+  async function assertTeamLead(companyId: string, leadAgentId: string | null | undefined) {
+    if (!leadAgentId) return;
+    const agent = await agents.getById(leadAgentId);
+    if (!agent || agent.companyId !== companyId) {
+      throw conflict("Lead agent does not belong to this company");
+    }
+    if (agent.status === "terminated" || agent.status === "pending_approval") {
+      throw badRequest("Lead agent must be an active member of the company");
+    }
+  }
+
+  router.param("teamId", async (req, res, next, teamId) => {
+    if (req.actor.type !== "board" || req.actor.source !== "session") return next();
+    const team = await teams.getById(teamId);
+    if (!team) return next();
+    const scope = await getBoardResourceScope(db, req, team.companyId);
+    if (scope.scoped && !scopeAllowsTeam(scope, team.id)) {
+      res.status(403).json({
+        error:
+          "Team is outside your assigned teams. Ask a company admin to add you to this team.",
+      });
+      return;
+    }
+    next();
+  });
 
   router.get("/companies/:companyId/teams", async (req, res) => {
     const companyId = req.params.companyId as string;
     await assertCompanyAccess(req, companyId);
     const list = await teams.listByCompany(companyId);
-    res.json(list);
+    const scope =
+      req.actor.type === "board" && req.actor.source === "session"
+        ? await getBoardResourceScope(db, req, companyId)
+        : null;
+    res.json(scope?.scoped ? list.filter((team) => scopeAllowsTeam(scope, team.id)) : list);
   });
 
   router.post("/companies/:companyId/teams", validate(createTeamSchema), async (req, res) => {
     const companyId = req.params.companyId as string;
     await assertCompanyAccess(req, companyId);
-    const { name, description, leadAgentId, color, metadata } = req.body;
+    if (isScopedBoardSession(req, companyId)) {
+      throw forbidden("Only company owners or admins can create teams.");
+    }
+    const { name, description, leadAgentId, color, metadata, createProject } = req.body;
+    await assertTeamLead(companyId, leadAgentId);
     const team = await teams.create({
       companyId,
       name,
@@ -52,6 +104,46 @@ export function teamRoutes(db: Db) {
       entityId: team.id,
       actor: creationActor,
     });
+
+    if (createProject) {
+      try {
+        const project = await projects.create(companyId, {
+          name: team.name,
+          description: team.description,
+          status: "backlog",
+          teamId: team.id,
+          leadAgentId: team.leadAgentId,
+          color: team.color,
+        });
+        await logActivity(db, {
+          companyId,
+          actorType: creationActor.actorType,
+          actorId: creationActor.actorId,
+          agentId: creationActor.agentId,
+          runId: creationActor.runId,
+          action: "project.created",
+          entityType: "project",
+          entityId: project.id,
+          details: creationActivityDetails(creationActor, {
+            name: project.name,
+            teamId: team.id,
+            leadAgentId: team.leadAgentId,
+            source: "team.create",
+          }),
+        });
+        await recordGovernedCreation(db, {
+          companyId,
+          entityType: "project",
+          entityId: project.id,
+          actor: creationActor,
+          metadata: { createdWithTeam: true },
+        });
+      } catch (error) {
+        await teams.delete(team.id).catch(() => undefined);
+        throw error;
+      }
+    }
+
     res.status(201).json((await teams.getById(team.id)) ?? team);
   });
 
@@ -96,6 +188,9 @@ export function teamRoutes(db: Db) {
       const companyId = req.params.companyId as string;
       const teamId = req.params.teamId as string;
       await assertCompanyAccess(req, companyId);
+      if (!(await canManageTeam(req, companyId, teamId))) {
+        throw forbidden("Only company owners/admins or this team's lead can add members.");
+      }
       const member = await teams.addMember({
         companyId,
         teamId,
@@ -128,6 +223,9 @@ export function teamRoutes(db: Db) {
     const teamId = req.params.teamId as string;
     const userId = req.params.userId as string;
     await assertCompanyAccess(req, companyId);
+    if (!(await canManageTeam(req, companyId, teamId))) {
+      throw forbidden("Only company owners/admins or this team's lead can remove members.");
+    }
     await teams.removeMember(companyId, teamId, userId);
     const actor = getActorInfo(req);
     await logActivity(db, {
@@ -152,7 +250,11 @@ export function teamRoutes(db: Db) {
     if (!team || team.companyId !== companyId) {
       return res.status(404).json({ error: "Team not found" });
     }
+    if (!(await canManageTeam(req, companyId, teamId))) {
+      throw forbidden("Only company owners/admins or this team's lead can edit the team.");
+    }
     const { name, description, leadAgentId, color, metadata } = req.body;
+    await assertTeamLead(companyId, leadAgentId);
     const updated = await teams.update(teamId, {
       name,
       description: description ?? null,
@@ -170,6 +272,9 @@ export function teamRoutes(db: Db) {
     const team = await teams.getById(teamId);
     if (!team || team.companyId !== companyId) {
       return res.status(404).json({ error: "Team not found" });
+    }
+    if (isScopedBoardSession(req, companyId)) {
+      throw forbidden("Only company owners or admins can delete teams.");
     }
     await teams.delete(teamId);
     res.status(204).send();

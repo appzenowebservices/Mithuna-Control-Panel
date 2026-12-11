@@ -742,6 +742,13 @@ Server behavior:
 - `GET /projects/:projectId`
 - `PATCH /projects/:projectId`
 
+Projects may link to a team (`teamId`) and a lead agent (`leadAgentId`). When a
+company has teams, project creation must either choose a team or explicitly send
+`teamId: null` for a company-wide project. A lead agent must belong to the
+selected team. Team creation accepts `createProject: true` to create the team's
+first project in the same request. Project creation stamps `created_by_*`
+provenance and writes the contributor ledger.
+
 ## 10.6 Current-user Resource Memberships
 
 - `GET /companies/:companyId/resource-memberships/me`

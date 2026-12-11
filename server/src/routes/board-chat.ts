@@ -200,7 +200,7 @@ export function boardChatRoutes(
       const companyIssues = await issueSvc.list(companyId, { q: "Board Operations" });
       const boardIssue = companyIssues.find(
         (i) =>
-          i.title === "Board Operations" &&
+          i.title.startsWith("Board Operations") &&
           i.status !== "done" &&
           i.status !== "cancelled",
       );

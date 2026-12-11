@@ -19,6 +19,7 @@ import {
   type TrustPresetResolution,
 } from "./trust-preset-resolver.js";
 import { logger } from "../middleware/logger.js";
+import { getBoardResourceScopeForActor, isScopedBoardActor } from "./resource-scope.js";
 
 export type AuthorizationActor =
   {
@@ -85,6 +86,7 @@ export type AuthorizationDecision = {
     | "allow_company_agent"
     | "allow_company_member"
     | "allow_simple_company_member"
+    | "allow_scoped_member"
     | "allow_manager_chain"
     | "deny_unauthenticated"
     | "deny_company_boundary"
@@ -125,6 +127,39 @@ function permissionForAction(action: AuthorizationAction): PermissionKey | null 
   }
   if (action === "issue:comment" || action === "issue:mutate") return null;
   return action;
+}
+
+export function scopedBoardReadAllowed(
+  input: { action: AuthorizationAction; resource: AuthorizationResource },
+  scope: {
+    scoped: boolean;
+    userId: string | null;
+    projectIds: ReadonlySet<string>;
+    agentIds: ReadonlySet<string>;
+  },
+) {
+  if (!scope.scoped) return true;
+  if (input.action === "project:read") {
+    if (input.resource.type !== "project") return false;
+    return Boolean(
+      input.resource.projectId && scope.projectIds.has(input.resource.projectId),
+    );
+  }
+  if (input.action === "agent:read") {
+    if (input.resource.type !== "agent") return false;
+    return Boolean(input.resource.agentId && scope.agentIds.has(input.resource.agentId));
+  }
+  if (input.action === "issue:read") {
+    if (input.resource.type !== "issue") return false;
+    if (input.resource.projectId && scope.projectIds.has(input.resource.projectId)) return true;
+    if (input.resource.assigneeUserId && input.resource.assigneeUserId === scope.userId) return true;
+    if (input.resource.assigneeAgentId && scope.agentIds.has(input.resource.assigneeAgentId)) {
+      return true;
+    }
+    return false;
+  }
+  // Company-wide reads, runtime control, and secrets stay owner/admin only.
+  return false;
 }
 
 function canCreateAgentsLegacy(agent: { role: string; permissions: unknown }) {
@@ -1117,6 +1152,28 @@ export function authorizationService(db: Db) {
           const requiresNonViewer =
             input.action === "runtime:manage" || input.action === "secrets:read";
           if (membership && (!requiresNonViewer || membership.membershipRole !== "viewer")) {
+            if (isScopedBoardActor(input.actor, membership.membershipRole)) {
+              const scope = await getBoardResourceScopeForActor(
+                db,
+                input.actor,
+                companyId,
+                membership.membershipRole,
+              );
+              if (scopedBoardReadAllowed(input, scope)) {
+                return allow({
+                  action: input.action,
+                  reason: "allow_scoped_member",
+                  explanation:
+                    "Allowed because the resource is inside this member's project/agent assignments.",
+                });
+              }
+              return deny({
+                action: input.action,
+                reason: "deny_scope",
+                explanation:
+                  "This resource is outside the user's assigned projects and agents. Ask a company admin to assign it.",
+              });
+            }
             return allow({
               action: input.action,
               reason: "allow_simple_company_member",

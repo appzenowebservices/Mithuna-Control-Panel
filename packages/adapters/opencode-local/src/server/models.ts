@@ -219,11 +219,21 @@ export async function ensureOpenCodeModelConfiguredAndAvailable(input: {
   return models;
 }
 
+const STATIC_OPENCODE_GO_MODELS: AdapterModel[] = [
+  { id: "opencode-go/subq-savant-1.4-free", label: "SubQ Savant 1.4 Free (opencode-go)" },
+  { id: "opencode-go/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash (opencode-go)" },
+];
+
 export async function listOpenCodeModels(): Promise<AdapterModel[]> {
   try {
-    return await discoverOpenCodeModelsCached();
+    const discovered = await discoverOpenCodeModelsCached();
+    const merged = [...STATIC_OPENCODE_GO_MODELS];
+    for (const model of discovered) {
+      if (!merged.some((entry) => entry.id === model.id)) merged.push(model);
+    }
+    return merged;
   } catch {
-    return [];
+    return [...STATIC_OPENCODE_GO_MODELS];
   }
 }
 

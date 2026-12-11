@@ -125,13 +125,32 @@ export {
   creationActivityDetails,
   creationActorFromRequest,
   creationSourceFromRequest,
+  isAcceptedHumanApprovalContext,
   recordEntityContributor,
   recordGovernedCreation,
+  resolveHumanApprovalForActor,
   type CreationActor,
   type CreationEntityType,
   type CreationKind,
   type CreationSource,
 } from "./governed-creation.js";
+export {
+  ensureGovernedCreationPolicy,
+  GOVERNED_CREATION_ACTIONS,
+  GOVERNED_CREATION_POLICY_KEY,
+} from "./governed-creation-policy.js";
+export {
+  backfillGovernancePacks,
+  ensureGovernancePack,
+  GOVERNANCE_PACK,
+} from "./governance-pack.js";
+export {
+  buildChannelTargets,
+  buildIssueUrl,
+  formatApprovalMessage,
+  isHumanApprovalInteractionKind,
+  notifyApprovalRequested,
+} from "./approval-notifications.js";
 export { notifyHireApproved, type NotifyHireApprovedInput } from "./hire-hook.js";
 export { publishLiveEvent, subscribeCompanyLiveEvents } from "./live-events.js";
 export {

@@ -1,5 +1,6 @@
 import { Link } from "@/lib/router";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AgentAvatar } from "./AgentAvatar";
 import { deriveInitials } from "./Identity";
 import { IssueReferenceActivitySummary } from "./IssueReferenceActivitySummary";
 import { timeAgo } from "../lib/timeAgo";
@@ -55,10 +56,14 @@ export function ActivityRow({ event, agentMap, userProfileMap, entityNameMap, en
     <div className="space-y-2">
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Avatar size="xs">
-            {actorAvatarUrl && <AvatarImage src={actorAvatarUrl} alt={actorName} />}
-            <AvatarFallback>{deriveInitials(actorName)}</AvatarFallback>
-          </Avatar>
+          {actor ? (
+            <AgentAvatar name={actorName} icon={actor.icon} size="sm" />
+          ) : (
+            <Avatar size="sm">
+              {actorAvatarUrl && <AvatarImage src={actorAvatarUrl} alt={actorName} />}
+              <AvatarFallback>{deriveInitials(actorName)}</AvatarFallback>
+            </Avatar>
+          )}
           <p className="min-w-0 flex-1 truncate">
             <span>{actorName}</span>
             {event.actorKind === "ai" ? (

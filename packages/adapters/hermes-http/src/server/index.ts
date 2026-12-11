@@ -197,7 +197,7 @@ export async function execute(ctx: AdapterExecutionContext) {
   
   const message = promptSections.length > 0 ? promptSections.join("\n\n") : (context.prompt as string ?? "");
 
-  const paperclipIssue = context.paperclipIssue as { workMode?: string; id?: string; status?: string; priority?: string; title?: string } | undefined;
+  const paperclipIssue = context.paperclipIssue as { workMode?: string; id?: string; status?: string; priority?: string; title?: string; soulEnabled?: boolean } | undefined;
 
   // ── Session reuse: try to resume previous Hermes session for same agent/task ──
   // Heartbeat stores previous sessionId in taskSession; it may appear under several keys.
@@ -299,7 +299,7 @@ export async function execute(ctx: AdapterExecutionContext) {
   // Description is required: the hermes pre-loop intent gate scores ONLY
   // identifier + title + description (never wake comments/history).
   const paperclipIssueFull = paperclipIssue as
-    | { id?: string; identifier?: string; title?: string; description?: string; status?: string; priority?: string; workMode?: string }
+    | { id?: string; identifier?: string; title?: string; description?: string; status?: string; priority?: string; workMode?: string; soulEnabled?: boolean }
     | undefined;
   const currentIssue: Record<string, unknown> | null = paperclipIssue ? {
     id: paperclipIssue.id,
@@ -309,17 +309,22 @@ export async function execute(ctx: AdapterExecutionContext) {
     status: paperclipIssue.status,
     priority: paperclipIssue.priority,
     workMode: paperclipIssue.workMode,
+    soulEnabled: paperclipIssue.soulEnabled ?? false,
   } : null;
 
-  // Soul template: if agent instructions contain a {{SOUL}} marker, treat first file as soul template
-  // Otherwise soulTemplate stays null and Hermes falls back to SOUL.template.md / SOUL.md
+  // SOUL/nativity is an interaction layer. Heartbeat task runs stay mechanical;
+  // only an explicit conversation mode receives the persona/astrology context.
+  const interactionMode = typeof context.interactionMode === "string" ? context.interactionMode : "task";
+  const soulForInteraction = interactionMode === "conversation";
+
+  // Soul template: conversation-only. Task runs never receive the persona.
   let soulTemplate: string | null = null;
-  if (typeof ctx.config?.soulTemplate === "string" && (ctx.config.soulTemplate as string).trim()) {
+  if (soulForInteraction && typeof ctx.config?.soulTemplate === "string" && (ctx.config.soulTemplate as string).trim()) {
     soulTemplate = ctx.config.soulTemplate as string;
   }
 
   const rawSoulEnabled = (ctx.agent as unknown as Record<string, unknown>)?.soulEnabled;
-  const soulEnabled = typeof rawSoulEnabled === "boolean" ? rawSoulEnabled : true;
+  const soulEnabled = soulForInteraction && (typeof rawSoulEnabled === "boolean" ? rawSoulEnabled : true);
 
   // ── Deterministic akashic profile (pre-LLM, no reasoning) ──────────────────
   // Solid profile: agent identity + company/issue/workspace + KNOWLEDGE_GRAPH hint.
@@ -487,13 +492,19 @@ export async function execute(ctx: AdapterExecutionContext) {
     paperclipSkillSync: config.paperclipSkillSync,
     agentId: ctx.agent?.id ?? null,
     companyId: ctx.agent?.companyId ?? null,
+    agentName: ctx.agent?.name ?? null,
     runId: ctx.runId ?? null,
     apiUrl: config.apiUrl ?? null,
     apiKey: config.apiKey ?? null,
     cwd: readPaperclipWorkspaceCwd(context),
     soulTemplate,
     soulEnabled,
-    astrologyVectors: (ctx.config?.astrologyVectors as Record<string, unknown> | undefined) ?? null,
+    issueSoulEnabled: soulForInteraction && typeof paperclipIssue?.soulEnabled === "boolean"
+      ? paperclipIssue.soulEnabled
+      : false,
+    astrologyVectors: soulForInteraction
+      ? ((ctx.config?.astrologyVectors as Record<string, unknown> | undefined) ?? null)
+      : null,
     instructions,
     agentProfile,
     assignedSkills,

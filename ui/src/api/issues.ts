@@ -315,7 +315,10 @@ export const issuesApi = {
   updateWorkProduct: (id: string, data: Record<string, unknown>) =>
     api.patch<IssueWorkProduct>(`/work-products/${id}`, data),
   deleteWorkProduct: (id: string) => api.delete<IssueWorkProduct>(`/work-products/${id}`),
-  getStructuredCard: (id: string) => api.get<IssueStructuredCard | null>(`/issues/${id}/structured-card`),
+  getStructuredCard: (id: string, soulEnabled?: boolean) =>
+    api.get<IssueStructuredCard | null>(
+      `/issues/${id}/structured-card${soulEnabled === undefined ? "" : `?soulEnabled=${soulEnabled}`}`,
+    ),
   listStructuredCards: (id: string) => api.get<IssueStructuredCard[]>(`/issues/${id}/structured-cards`),
   createStructuredCard: (id: string, data: { payload: Record<string, unknown>; scenarioCode: string; soulEnabled?: boolean; runId?: string | null }) =>
     api.post<IssueStructuredCard>(`/issues/${id}/structured-card`, data),

@@ -79,9 +79,11 @@ import {
   executionWorkspaceService,
   goalService,
   heartbeatService,
+  isHumanApprovalInteractionKind,
   issueApprovalService,
   issueRecoveryActionService,
   issueThreadInteractionService,
+  notifyApprovalRequested,
   ISSUE_LIST_DEFAULT_LIMIT,
   ISSUE_LIST_MAX_LIMIT,
   issueReferenceService,
@@ -91,9 +93,14 @@ import {
   documentAnnotationService,
   logActivity,
   projectService,
+  resolveHumanApprovalForActor,
   routineService,
   workProductService,
 } from "../services/index.js";
+import {
+  getBoardResourceScope,
+  scopeAllowsProject,
+} from "../services/resource-scope.js";
 import {
   TASK_WATCHDOG_ORIGIN_KIND,
   resolveTaskWatchdogMutationScope,
@@ -2889,10 +2896,37 @@ export function issueRoutes(
     return { project, goal: null };
   }
 
+  async function enforceScopedIssueRoute(req: Request, res: Response, issueId: string) {
+    if (req.actor.type !== "board" || req.actor.source !== "session") return true;
+    const issue = await db
+      .select({
+        id: issueRows.id,
+        companyId: issueRows.companyId,
+        projectId: issueRows.projectId,
+        assigneeUserId: issueRows.assigneeUserId,
+        assigneeAgentId: issueRows.assigneeAgentId,
+      })
+      .from(issueRows)
+      .where(eq(issueRows.id, issueId))
+      .then((rows) => rows[0] ?? null);
+    if (!issue) return true;
+    const scope = await getBoardResourceScope(db, req, issue.companyId);
+    if (!scope.scoped) return true;
+    if (scopeAllowsProject(scope, issue.projectId)) return true;
+    if (issue.assigneeUserId && issue.assigneeUserId === scope.userId) return true;
+    if (issue.assigneeAgentId && scope.agentIds.has(issue.assigneeAgentId)) return true;
+    res.status(403).json({
+      error:
+        "Issue is outside your assigned projects and agents. Ask a company admin to assign you to its project.",
+    });
+    return false;
+  }
+
   // Resolve issue identifiers (e.g. "PAP-39") to UUIDs for all /issues/:id routes
   router.param("id", async (req, res, next, rawId) => {
     try {
       req.params.id = await resolveIssueRouteId(rawId);
+      if (!(await enforceScopedIssueRoute(req, res, req.params.id as string))) return;
       next();
     } catch (err) {
       next(err);
@@ -2903,6 +2937,7 @@ export function issueRoutes(
   router.param("issueId", async (req, res, next, rawId) => {
     try {
       req.params.issueId = await resolveIssueRouteId(rawId);
+      if (!(await enforceScopedIssueRoute(req, res, req.params.issueId as string))) return;
       next();
     } catch (err) {
       next(err);
@@ -3041,6 +3076,11 @@ export function issueRoutes(
       }
     }
     const offset = parsedOffset ?? 0;
+    const scope =
+      req.actor.type === "board" && req.actor.source === "session"
+        ? await getBoardResourceScope(db, req, companyId)
+        : null;
+    const scopedProjectIds = scope?.scoped ? [...scope.projectIds] : undefined;
 
     const rawResult = await svc.list(companyId, {
       attention: attention === "blocked" ? "blocked" : undefined,
@@ -3052,6 +3092,7 @@ export function issueRoutes(
       inboxArchivedByUserId,
       unreadForUserId,
       projectId: req.query.projectId as string | undefined,
+      projectIds: scopedProjectIds,
       workspaceId: req.query.workspaceId as string | undefined,
       executionWorkspaceId: req.query.executionWorkspaceId as string | undefined,
       parentId: req.query.parentId as string | undefined,
@@ -5166,6 +5207,32 @@ export function issueRoutes(
       actor.actorType,
     );
     await assertCanManageIssueMonitor(access, req, companyId, createBody.assigneeAgentId ?? null, Boolean(executionPolicy?.monitor));
+
+    // Governed creation: an agent needs a human-approved confirmation before it
+    // can open a new issue. Watchdog product-bug follow-ups are an internal
+    // safety path and bypass the gate.
+    if (!watchdogProductBugFollowUp) {
+      const humanApproved = await resolveHumanApprovalForActor(db, actor);
+      await policiesSvc.enforce({
+        companyId,
+        action: "issue.create",
+        resourceType: "issue",
+        actor: {
+          actorType: actor.actorType,
+          actorId: actor.actorId,
+          agentId: actor.agentId,
+          runId: actor.runId,
+        },
+        context: {
+          humanApproved,
+          parentIssueId: effectiveParentId ?? null,
+          goalId: createBody.goalId ?? null,
+          assigneeAgentId: createBody.assigneeAgentId ?? null,
+          ...(actor.runId ? { runId: actor.runId } : {}),
+        },
+      });
+    }
+
     const issueId = randomUUID();
     const sourceTrust = await sourceTrustForActorWrite({
       id: issueId,
@@ -7035,6 +7102,29 @@ export function issueRoutes(
       },
     });
 
+    // Human approval requests fan out to Board Chat and the connected Hermes
+    // channels. Freshness check keeps idempotent replays from re-notifying.
+    if (
+      issue.identifier &&
+      interaction.status === "pending" &&
+      isHumanApprovalInteractionKind(interaction.kind) &&
+      Date.now() - new Date(interaction.createdAt).getTime() < 15_000
+    ) {
+      void notifyApprovalRequested({
+        db,
+        companyId: issue.companyId,
+        issue: { id: issue.id, identifier: issue.identifier, title: issue.title },
+        interaction: {
+          id: interaction.id,
+          kind: interaction.kind,
+          title: interaction.title,
+          summary: interaction.summary,
+          createdByAgentId: interaction.createdByAgentId,
+        },
+        agentId: actor.agentId,
+      });
+    }
+
     res.status(201).json(interaction);
   });
 
@@ -7971,7 +8061,12 @@ export function issueRoutes(
       // Re-derive closed-ness from the post-mutation issue so the auto-approval
       // transition (in_review -> done) suppresses a stale `issue_commented` wake
       // to the returnAssignee for an already-completed issue.
-      const skipWake = selfComment || isClosedIssueStatus(currentIssue.status);
+      // `suppressWake` lets callers that enqueue their own wake (Mithuna chat)
+      // prevent the duplicate issue_commented wake.
+      const skipWake =
+        selfComment ||
+        isClosedIssueStatus(currentIssue.status) ||
+        req.body.suppressWake === true;
       if (assigneeId && (reopened || !skipWake)) {
         if (reopened) {
           addWakeup(assigneeId, {
@@ -8440,7 +8535,7 @@ export function issueRoutes(
       action: "issue.structured_card_created",
       entityType: "issue",
       entityId: issue.id,
-      details: { cardId: card.id, scenarioCode },
+      details: { cardId: card.id, scenarioCode, soulEnabled },
     });
     res.status(201).json(card);
   });
@@ -8455,7 +8550,8 @@ export function issueRoutes(
     assertCompanyAccess(req, issue.companyId);
     const { issueStructuredCardService } = await import("../services/issue-structured-cards.js");
     const cardSvc = issueStructuredCardService(db);
-    const card = await cardSvc.getLatest(issue.id);
+    const soulEnabled = parseOptionalBooleanQuery(req.query.soulEnabled);
+    const card = await cardSvc.getLatest(issue.id, soulEnabled === null ? undefined : soulEnabled);
     res.json(card ?? null);
   });
 

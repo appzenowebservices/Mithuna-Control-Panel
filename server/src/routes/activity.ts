@@ -1,13 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
-import { agents, authUsers } from "@paperclipai/db";
+import { agents, authUsers, issues } from "@paperclipai/db";
 import { normalizeIssueIdentifier } from "@paperclipai/shared";
 import { validate } from "../middleware/validate.js";
 import { activityService, normalizeActivityLimit } from "../services/activity.js";
 import { assertAuthenticated, assertBoard, assertCompanyAccess } from "./authz.js";
 import { accessService, heartbeatService, issueService } from "../services/index.js";
+import { getBoardResourceScope } from "../services/resource-scope.js";
 import { sanitizeRecord } from "../redaction.js";
 
 const createActivitySchema = z.object({
@@ -77,7 +78,11 @@ export function activityRoutes(db: Db) {
   router.get("/companies/:companyId/activity", async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
-    if (!(await assertCompanyScopeReadAllowed(req, res, companyId))) return;
+    const scope =
+      req.actor.type === "board" && req.actor.source === "session"
+        ? await getBoardResourceScope(db, req, companyId)
+        : null;
+    if (!scope?.scoped && !(await assertCompanyScopeReadAllowed(req, res, companyId))) return;
 
     const filters = {
       companyId,
@@ -87,7 +92,24 @@ export function activityRoutes(db: Db) {
       limit: normalizeActivityLimit(Number(req.query.limit)),
     };
     const result = await svc.list(filters);
-    const events = Array.isArray(result) ? result : [];
+    let events = Array.isArray(result) ? result : [];
+    if (scope?.scoped) {
+      const projectIds = [...scope.projectIds];
+      const issueIds = projectIds.length
+        ? await db
+            .select({ id: issues.id })
+            .from(issues)
+            .where(and(eq(issues.companyId, companyId), inArray(issues.projectId, projectIds)))
+            .then((rows) => new Set(rows.map((row) => row.id)))
+        : new Set<string>();
+      events = events.filter((event) => {
+        if (event.entityType === "project") return scope.projectIds.has(event.entityId);
+        if (event.entityType === "agent") return scope.agentIds.has(event.entityId);
+        if (event.entityType === "team") return scope.teamIds.has(event.entityId);
+        if (event.entityType === "issue") return issueIds.has(event.entityId);
+        return false;
+      });
+    }
     const agentActorIds = Array.from(
       new Set(events.filter((event) => event.actorType === "agent").map((event) => event.actorId)),
     );

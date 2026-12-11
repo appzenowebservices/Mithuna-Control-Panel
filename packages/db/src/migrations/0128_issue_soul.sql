@@ -1,0 +1,1 @@
+ALTER TABLE "issues" ADD COLUMN "soul_enabled" boolean DEFAULT false NOT NULL;

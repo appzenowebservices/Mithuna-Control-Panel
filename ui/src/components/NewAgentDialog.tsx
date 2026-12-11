@@ -34,7 +34,7 @@ import { useToast } from "../context/ToastContext";
  */
 const SYSTEM_ADAPTER_TYPES = new Set(["process", "http"]);
 
-type NewAgentDialogMode = "choices" | "runtime" | "invite" | "prompt";
+type NewAgentDialogMode = "choices" | "invite" | "prompt";
 
 function isAgentAdapterType(type: string): boolean {
   return !SYSTEM_ADAPTER_TYPES.has(type);
@@ -125,17 +125,23 @@ export function NewAgentDialog() {
   }
 
   function handleAdvancedConfig() {
-    setMode("runtime");
+    // The adapter is chosen inside the New Agent page now — skip the runtime
+    // picker step and go straight there with the recommended runtime.
+    const preferred =
+      adapterGrid.find((opt) => opt.value === "opencode_local" && !opt.comingSoon) ??
+      adapterGrid.find((opt) => opt.recommended && !opt.comingSoon) ??
+      adapterGrid.find((opt) => !opt.comingSoon);
+    closeNewAgent();
+    resetDialogState();
+    navigate(
+      preferred
+        ? `/agents/new?adapterType=${encodeURIComponent(preferred.value)}`
+        : "/agents/new",
+    );
   }
 
   function handleInviteExternalAgent() {
     setMode("invite");
-  }
-
-  function handleAdvancedAdapterPick(adapterType: string) {
-    closeNewAgent();
-    resetDialogState();
-    navigate(`/agents/new?adapterType=${encodeURIComponent(adapterType)}`);
   }
 
   async function copyText(text: string, unavailableBody: string) {
@@ -255,7 +261,7 @@ export function NewAgentDialog() {
                   <Bot className="h-6 w-6 text-foreground" />
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Ask a leader to propose the hire, configure a runtime yourself,
+                  Ask a leader to propose the hire, configure an agent yourself,
                   or send an onboarding prompt to an external agent.
                 </p>
               </div>
@@ -268,7 +274,7 @@ export function NewAgentDialog() {
               <div className="grid gap-2">
                 <Button variant="outline" className="w-full" onClick={handleAdvancedConfig}>
                   <Settings2 className="h-4 w-4 mr-2" />
-                  Configure a runtime manually
+                  Create an agent manually
                 </Button>
                 <div className="space-y-1">
                   <Button variant="outline" className="w-full" onClick={handleInviteExternalAgent}>
@@ -279,49 +285,6 @@ export function NewAgentDialog() {
                     (OpenClaw, Hermes, or any agent that can call the invite API.)
                   </p>
                 </div>
-              </div>
-            </>
-          ) : mode === "runtime" ? (
-            <>
-              <div className="space-y-2">
-                <button
-                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  onClick={() => setMode("choices")}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Back
-                </button>
-                <p className="text-sm text-muted-foreground">
-                  Choose the runtime Paperclip should start or resume directly.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {adapterGrid.map((opt) => (
-                  <button
-                    key={opt.value}
-                    className={cn(
-                      "flex flex-col items-center gap-1.5 rounded-md border border-border p-3 text-xs transition-colors hover:bg-accent/50 relative",
-                      opt.comingSoon && "opacity-40 cursor-not-allowed",
-                    )}
-                    disabled={!!opt.comingSoon}
-                    title={opt.comingSoon ? opt.disabledLabel : undefined}
-                    onClick={() => {
-                      if (!opt.comingSoon) handleAdvancedAdapterPick(opt.value);
-                    }}
-                  >
-                    {opt.recommended && (
-                      <span className="absolute -top-1.5 right-1.5 bg-green-500 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded-full leading-none">
-                        Recommended
-                      </span>
-                    )}
-                    <opt.icon className="h-4 w-4" />
-                    <span className="font-medium">{opt.label}</span>
-                    <span className="text-muted-foreground text-[10px]">
-                      {opt.desc}
-                    </span>
-                  </button>
-                ))}
               </div>
             </>
           ) : mode === "invite" ? (

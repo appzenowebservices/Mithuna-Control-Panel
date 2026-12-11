@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
+  agentMemberships,
   agents,
   companies,
   companyMemberships,
@@ -9,6 +10,7 @@ import {
   issueComments,
   issues,
   principalPermissionGrants,
+  projectMemberships,
   projects,
 } from "@paperclipai/db";
 import { LOW_TRUST_REVIEW_PRESET } from "@paperclipai/shared";
@@ -497,7 +499,7 @@ describeEmbeddedPostgres("authorization service", () => {
     });
   });
 
-  it("allows null-mapped visibility actions for active same-company board members", async () => {
+  it("scopes visibility actions to assigned projects and agents", async () => {
     const company = await createCompany(db, "BoardVisibility");
     const userId = `user-${randomUUID()}`;
     const project = await createProject(db, company.id, "Visible");
@@ -510,6 +512,18 @@ describeEmbeddedPostgres("authorization service", () => {
       status: "active",
       membershipRole: "member",
     });
+    await db.insert(projectMemberships).values({
+      companyId: company.id,
+      projectId: project.id,
+      userId,
+      state: "joined",
+    });
+    await db.insert(agentMemberships).values({
+      companyId: company.id,
+      agentId: targetAgent.id,
+      userId,
+      state: "joined",
+    });
 
     const authorization = authorizationService(db);
     const actor = { type: "board" as const, userId, source: "session" as const };
@@ -518,17 +532,17 @@ describeEmbeddedPostgres("authorization service", () => {
       actor,
       action: "agent:read",
       resource: { type: "agent", companyId: company.id, agentId: targetAgent.id },
-    })).resolves.toMatchObject({ allowed: true, reason: "allow_simple_company_member" });
+    })).resolves.toMatchObject({ allowed: true, reason: "allow_scoped_member" });
     await expect(authorization.decide({
       actor,
       action: "company_scope:read",
       resource: { type: "company", companyId: company.id },
-    })).resolves.toMatchObject({ allowed: true, reason: "allow_simple_company_member" });
+    })).resolves.toMatchObject({ allowed: false, reason: "deny_scope" });
     await expect(authorization.decide({
       actor,
       action: "project:read",
       resource: { type: "project", companyId: company.id, projectId: project.id },
-    })).resolves.toMatchObject({ allowed: true, reason: "allow_simple_company_member" });
+    })).resolves.toMatchObject({ allowed: true, reason: "allow_scoped_member" });
     await expect(authorization.decide({
       actor,
       action: "issue:read",
@@ -540,17 +554,17 @@ describeEmbeddedPostgres("authorization service", () => {
         parentIssueId: issue.parentId,
         status: issue.status,
       },
-    })).resolves.toMatchObject({ allowed: true, reason: "allow_simple_company_member" });
+    })).resolves.toMatchObject({ allowed: true, reason: "allow_scoped_member" });
     await expect(authorization.decide({
       actor,
       action: "runtime:manage",
       resource: { type: "company", companyId: company.id },
-    })).resolves.toMatchObject({ allowed: true, reason: "allow_simple_company_member" });
+    })).resolves.toMatchObject({ allowed: false, reason: "deny_scope" });
     await expect(authorization.decide({
       actor,
       action: "secrets:read",
       resource: { type: "company", companyId: company.id },
-    })).resolves.toMatchObject({ allowed: true, reason: "allow_simple_company_member" });
+    })).resolves.toMatchObject({ allowed: false, reason: "deny_scope" });
   });
 
   it("denies null-mapped visibility actions for board users without an active membership", async () => {
@@ -886,6 +900,12 @@ describeEmbeddedPostgres("authorization service", () => {
       status: "active",
       membershipRole: "viewer",
     });
+    await db.insert(agentMemberships).values({
+      companyId: company.id,
+      agentId: targetAgent.id,
+      userId,
+      state: "joined",
+    });
 
     const authorization = authorizationService(db);
     const actor = { type: "board", userId, source: "session" } as const;
@@ -894,12 +914,12 @@ describeEmbeddedPostgres("authorization service", () => {
       actor,
       action: "agent:read",
       resource: { type: "agent", companyId: company.id, agentId: targetAgent.id },
-    })).resolves.toMatchObject({ allowed: true, reason: "allow_simple_company_member" });
+    })).resolves.toMatchObject({ allowed: true, reason: "allow_scoped_member" });
     await expect(authorization.decide({
       actor,
       action: "company_scope:read",
       resource: { type: "company", companyId: company.id },
-    })).resolves.toMatchObject({ allowed: true, reason: "allow_simple_company_member" });
+    })).resolves.toMatchObject({ allowed: false, reason: "deny_scope" });
     await expect(authorization.decide({
       actor,
       action: "runtime:manage",

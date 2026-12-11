@@ -1483,3 +1483,21 @@ span.paperclip-mention-chip[data-mention-kind="external-object"] {
 .status-fill {
   background-color: var(--sc);
 }
+/* Conference Room: Telegram-style doodle wallpaper. */
+.board-chat-wallpaper {
+  background-color: #f7f1e5;
+  background-image:
+    linear-gradient(rgba(247, 241, 229, 0.78), rgba(247, 241, 229, 0.78)),
+    url("/board-chat-wallpaper.png");
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+@media (min-width: 768px) {
+  .board-chat-wallpaper {
+    /* Tile at a calmer size instead of stretching the portrait wallpaper. */
+    background-repeat: repeat;
+    background-size: 560px auto;
+  }
+}

@@ -267,6 +267,8 @@ export interface IssueFilters {
   inboxArchivedByUserId?: string;
   unreadForUserId?: string;
   projectId?: string;
+  /** Restrict results to an explicit set of projects (used by scoped members). */
+  projectIds?: string[];
   workspaceId?: string;
   executionWorkspaceId?: string;
   parentId?: string;
@@ -1994,6 +1996,7 @@ const issueListSelect = {
   `,
   status: issues.status,
   workMode: issues.workMode,
+  soulEnabled: issues.soulEnabled,
   priority: issues.priority,
   assigneeAgentId: issues.assigneeAgentId,
   assigneeUserId: issues.assigneeUserId,
@@ -4019,6 +4022,7 @@ export function issueService(db: Db) {
         });
       }
 
+      if (filters?.projectIds && filters.projectIds.length === 0) return [];
       const conditions = [eq(issues.companyId, companyId)];
       const assigneeAgentFilter = parseIssueAssigneeAgentFilter(filters?.assigneeAgentId);
       assertValidAssigneeAgentFilter(assigneeAgentFilter);
@@ -4101,6 +4105,9 @@ export function issueService(db: Db) {
         conditions.push(unreadForUserCondition(companyId, unreadForUserId));
       }
       if (filters?.projectId) conditions.push(eq(issues.projectId, filters.projectId));
+      if (filters?.projectIds && filters.projectIds.length > 0) {
+        conditions.push(inArray(issues.projectId, filters.projectIds));
+      }
       if (filters?.workspaceId) {
         conditions.push(or(
           eq(issues.executionWorkspaceId, filters.workspaceId),

@@ -9,6 +9,7 @@ import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useSidebar } from "../context/SidebarContext";
 import { queryKeys } from "../lib/queryKeys";
 import { AgentStatusBadge, AgentStatusCapsule } from "../components/StatusBadge";
+import { AgentAvatar } from "../components/AgentAvatar";
 import { AgentActionButtons } from "../components/AgentActionButtons";
 import { MembershipAction } from "../components/MembershipAction";
 import { EntityRow } from "../components/EntityRow";
@@ -234,7 +235,7 @@ export function Agents() {
               <EntityRow
                 key={agent.id}
                 title={agent.name}
-                titleClassName="w-56"
+                titleClassName="min-w-24"
                 subtitle={`${roleLabels[agent.role] ?? agent.role}${agent.title ? ` - ${agent.title}` : ""}`}
                 to={agentUrl(agent)}
                 className={cn(
@@ -242,11 +243,16 @@ export function Agents() {
                   agent.pausedAt && tab !== "paused" ? "opacity-50" : "",
                   resourceMembershipState(membershipsQuery.data, "agent", agent.id) === "left" ? "text-foreground/55" : "",
                 )}
-                leading={hasInvalidOrgChain ? (
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-label="Invalid reporting chain" />
-                ) : (
-                  <AgentStatusCapsule status={agent.status} />
-                )}
+                leading={
+                  <>
+                    <AgentAvatar name={agent.name} icon={agent.icon} size="md" />
+                    {hasInvalidOrgChain ? (
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-label="Invalid reporting chain" />
+                    ) : (
+                      <AgentStatusCapsule status={agent.status} />
+                    )}
+                  </>
+                }
                 meta={
                   <div className="hidden xl:flex items-center gap-3">
                     <AgentMetaColumns agent={agent} />
@@ -399,6 +405,7 @@ function OrgTreeNode({
           membershipState === "left" && "text-foreground/55",
         )}
       >
+        <AgentAvatar name={node.name} icon={agent?.icon ?? null} size="sm" />
         {hasInvalidOrgChain ? (
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Invalid reporting chain" />
         ) : (

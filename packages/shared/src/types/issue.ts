@@ -541,6 +541,8 @@ export interface Issue {
   description: string | null;
   status: IssueStatus;
   workMode: IssueWorkMode;
+  /** Issue-level SOUL mode: when true, the next work card is personality-aware. */
+  soulEnabled?: boolean;
   priority: IssuePriority;
   assigneeAgentId: string | null;
   assigneeUserId: string | null;

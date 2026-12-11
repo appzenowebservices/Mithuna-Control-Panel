@@ -7,6 +7,7 @@ export interface CreateTeamInput {
   leadAgentId?: string | null;
   color?: string | null;
   metadata?: Record<string, unknown> | null;
+  createProject?: boolean;
 }
 
 export interface UpdateTeamInput {

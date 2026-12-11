@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import { agents, approvals, companies, costEvents, heartbeatRuns, issues } from "@paperclipai/db";
 import { notFound } from "../errors.js";
@@ -22,10 +22,15 @@ function getRecentUtcDateKeys(now: Date, days: number): string[] {
   });
 }
 
+export type DashboardScope = {
+  projectIds: string[];
+  agentIds: string[];
+};
+
 export function dashboardService(db: Db) {
   const budgets = budgetService(db);
   return {
-    summary: async (companyId: string) => {
+    summary: async (companyId: string, scope?: DashboardScope | null) => {
       const company = await db
         .select()
         .from(companies)
@@ -34,23 +39,42 @@ export function dashboardService(db: Db) {
 
       if (!company) throw notFound("Company not found");
 
-      const agentRows = await db
-        .select({ status: agents.status, count: sql<number>`count(*)` })
-        .from(agents)
-        .where(eq(agents.companyId, companyId))
-        .groupBy(agents.status);
+      const scopedAgentIds = scope?.agentIds ?? [];
+      const scopedProjectIds = scope?.projectIds ?? [];
+      const agentRows = scope && scopedAgentIds.length === 0
+        ? []
+        : await db
+            .select({ status: agents.status, count: sql<number>`count(*)` })
+            .from(agents)
+            .where(
+              scope
+                ? and(eq(agents.companyId, companyId), inArray(agents.id, scopedAgentIds))
+                : eq(agents.companyId, companyId),
+            )
+            .groupBy(agents.status);
 
-      const taskRows = await db
-        .select({ status: issues.status, count: sql<number>`count(*)` })
-        .from(issues)
-        .where(eq(issues.companyId, companyId))
-        .groupBy(issues.status);
+      const taskRows = scope && scopedProjectIds.length === 0
+        ? []
+        : await db
+            .select({ status: issues.status, count: sql<number>`count(*)` })
+            .from(issues)
+            .where(
+              scope
+                ? and(
+                    eq(issues.companyId, companyId),
+                    inArray(issues.projectId, scopedProjectIds),
+                  )
+                : eq(issues.companyId, companyId),
+            )
+            .groupBy(issues.status);
 
-      const pendingApprovals = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(approvals)
-        .where(and(eq(approvals.companyId, companyId), eq(approvals.status, "pending")))
-        .then((rows) => Number(rows[0]?.count ?? 0));
+      const pendingApprovals = scope
+        ? 0
+        : await db
+            .select({ count: sql<number>`count(*)` })
+            .from(approvals)
+            .where(and(eq(approvals.companyId, companyId), eq(approvals.status, "pending")))
+            .then((rows) => Number(rows[0]?.count ?? 0));
 
       const agentCounts: Record<string, number> = {
         active: 0,
@@ -83,34 +107,50 @@ export function dashboardService(db: Db) {
       const monthStart = getUtcMonthStart(now);
       const runActivityDays = getRecentUtcDateKeys(now, DASHBOARD_RUN_ACTIVITY_DAYS);
       const runActivityStart = new Date(`${runActivityDays[0]}T00:00:00.000Z`);
-      const [{ monthSpend }] = await db
-        .select({
-          monthSpend: sql<number>`coalesce(sum(${costEvents.costCents}), 0)::double precision`,
-        })
-        .from(costEvents)
-        .where(
-          and(
-            eq(costEvents.companyId, companyId),
-            gte(costEvents.occurredAt, monthStart),
-          ),
-        );
-
-      const monthSpendCents = Number(monthSpend);
+      let monthSpendCents = 0;
+      if (!scope || scopedAgentIds.length > 0 || scopedProjectIds.length > 0) {
+        const scopeCondition = scope
+          ? or(
+              scopedAgentIds.length > 0
+                ? inArray(costEvents.agentId, scopedAgentIds)
+                : undefined,
+              scopedProjectIds.length > 0
+                ? inArray(costEvents.projectId, scopedProjectIds)
+                : undefined,
+            )
+          : undefined;
+        const [{ monthSpend }] = await db
+          .select({
+            monthSpend: sql<number>`coalesce(sum(${costEvents.costCents}), 0)::double precision`,
+          })
+          .from(costEvents)
+          .where(
+            and(
+              eq(costEvents.companyId, companyId),
+              gte(costEvents.occurredAt, monthStart),
+              scopeCondition,
+            ),
+          );
+        monthSpendCents = Number(monthSpend);
+      }
       const runActivityDayExpr = sql<string>`to_char(${heartbeatRuns.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
-      const runActivityRows = await db
-        .select({
-          date: runActivityDayExpr,
-          status: heartbeatRuns.status,
-          count: sql<number>`count(*)::double precision`,
-        })
-        .from(heartbeatRuns)
-        .where(
-          and(
-            eq(heartbeatRuns.companyId, companyId),
-            gte(heartbeatRuns.createdAt, runActivityStart),
-          ),
-        )
-        .groupBy(runActivityDayExpr, heartbeatRuns.status);
+      const runActivityRows = scope && scopedAgentIds.length === 0
+        ? []
+        : await db
+            .select({
+              date: runActivityDayExpr,
+              status: heartbeatRuns.status,
+              count: sql<number>`count(*)::double precision`,
+            })
+            .from(heartbeatRuns)
+            .where(
+              and(
+                eq(heartbeatRuns.companyId, companyId),
+                gte(heartbeatRuns.createdAt, runActivityStart),
+                scope ? inArray(heartbeatRuns.agentId, scopedAgentIds) : undefined,
+              ),
+            )
+            .groupBy(runActivityDayExpr, heartbeatRuns.status);
 
       const runActivity = new Map(
         runActivityDays.map((date) => [
@@ -129,10 +169,12 @@ export function dashboardService(db: Db) {
       }
 
       const utilization =
-        company.budgetMonthlyCents > 0
+        !scope && company.budgetMonthlyCents > 0
           ? (monthSpendCents / company.budgetMonthlyCents) * 100
           : 0;
-      const budgetOverview = await budgets.overview(companyId);
+      const budgetOverview = scope
+        ? { activeIncidents: [], pendingApprovalCount: 0, pausedAgentCount: 0, pausedProjectCount: 0 }
+        : await budgets.overview(companyId);
 
       return {
         companyId,
@@ -145,7 +187,7 @@ export function dashboardService(db: Db) {
         tasks: taskCounts,
         costs: {
           monthSpendCents,
-          monthBudgetCents: company.budgetMonthlyCents,
+          monthBudgetCents: scope ? 0 : company.budgetMonthlyCents,
           monthUtilizationPercent: Number(utilization.toFixed(2)),
         },
         pendingApprovals,

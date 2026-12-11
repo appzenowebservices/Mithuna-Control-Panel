@@ -1,5 +1,7 @@
 import { useState, useMemo } from "react";
 import {
+  ImageUp,
+  Loader2,
   type LucideIcon,
 } from "lucide-react";
 import { AGENT_ICON_NAMES, type AgentIconName } from "@paperclipai/shared";
@@ -19,7 +21,20 @@ interface AgentIconProps {
   className?: string;
 }
 
+export function isAgentImageIcon(icon: string | null | undefined): icon is string {
+  if (typeof icon !== "string") return false;
+  return (
+    icon.startsWith("/api/assets/") ||
+    icon.startsWith("data:image/") ||
+    icon.startsWith("http://") ||
+    icon.startsWith("https://")
+  );
+}
+
 export function AgentIcon({ icon, className }: AgentIconProps) {
+  if (isAgentImageIcon(icon)) {
+    return <img src={icon} alt="" className={cn("rounded object-cover", className)} />;
+  }
   const Icon = getAgentIcon(icon);
   return <Icon className={className} />;
 }
@@ -28,9 +43,18 @@ interface AgentIconPickerProps {
   value: string | null | undefined;
   onChange: (icon: string) => void;
   children: React.ReactNode;
+  /** Optional: lets the picker upload an image avatar alongside named icons. */
+  onUploadImage?: (file: File) => void;
+  uploading?: boolean;
 }
 
-export function AgentIconPicker({ value, onChange, children }: AgentIconPickerProps) {
+export function AgentIconPicker({
+  value,
+  onChange,
+  children,
+  onUploadImage,
+  uploading = false,
+}: AgentIconPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -44,14 +68,44 @@ export function AgentIconPicker({ value, onChange, children }: AgentIconPickerPr
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent className="w-72 p-3" align="start">
-        <Input
-          placeholder="Search icons..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="mb-2 h-8 text-sm"
-          autoFocus
-        />
+      <PopoverContent className="w-80 p-3" align="start">
+        <div className="mb-2 flex items-center gap-2">
+          <Input
+            placeholder="Search icons..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-8 flex-1 text-sm"
+            autoFocus
+          />
+          {onUploadImage ? (
+            <label
+              className={cn(
+                "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs font-semibold text-foreground transition-colors hover:bg-accent",
+                uploading && "pointer-events-none opacity-60",
+              )}
+              title="Upload an image avatar"
+            >
+              {uploading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ImageUp className="h-3.5 w-3.5" />
+              )}
+              Upload
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) return;
+                  onUploadImage(file);
+                  setOpen(false);
+                }}
+              />
+            </label>
+          ) : null}
+        </div>
         <div className="grid grid-cols-7 gap-1 max-h-48 overflow-y-auto">
           {filtered.map(([name, Icon]) => (
             <button

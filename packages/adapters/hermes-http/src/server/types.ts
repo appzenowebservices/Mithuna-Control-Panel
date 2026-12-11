@@ -25,6 +25,8 @@ export interface ChatRequest {
   paperclipSkillSync?: Record<string, unknown>;
   agentId?: string | null;
   companyId?: string | null;
+  /** Agent display name for deterministic card/soul fallbacks. */
+  agentName?: string | null;
   runId?: string | null;
   apiUrl?: string | null;
   apiKey?: string | null;
@@ -38,6 +40,8 @@ export interface ChatRequest {
   // 5-layer prompt extensions
   /** Whether SOUL/persona should be injected (default true). When false, hermes runs as mechanical deterministic machine. */
   soulEnabled?: boolean | null;
+  /** Issue-level SOUL mode from Paperclip. When set, the work card is always emitted; true also requests a personality-aware card. */
+  issueSoulEnabled?: boolean | null;
   /** Inline SOUL template markdown with {{ASTROLOGY_CHART}} / {{AGENT_NAME}} placeholders */
   soulTemplate?: string | null;
   /** 52-axis astrology vectors (from compute_personality_vectors) */

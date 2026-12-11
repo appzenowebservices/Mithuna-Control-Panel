@@ -9,12 +9,27 @@ type WelcomeEmailInput = {
   role?: string | null;
 };
 
+type TeamAssignmentEmailInput = {
+  email: string;
+  name?: string | null;
+  companyName?: string | null;
+  teamName: string;
+  projectNames: string[];
+  agentNames: string[];
+  membershipRole?: string | null;
+};
+
 type PatraConfig = {
   url: string;
   user: string;
   password: string;
   templateId: number;
   landingUrl: string;
+};
+
+type PatraLogger = {
+  warn: (obj: unknown, msg: string) => void;
+  info: (obj: unknown, msg: string) => void;
 };
 
 function readPatraConfig(): PatraConfig | null {
@@ -31,18 +46,14 @@ export function isWelcomeEmailConfigured(): boolean {
   return readPatraConfig() !== null;
 }
 
-/**
- * Sends the "you now have access" email through Patra's transactional API.
- * Best-effort: returns false and logs instead of throwing, so granting access
- * never fails because the mail service is down.
- */
-export async function sendWelcomeEmail(
-  input: WelcomeEmailInput,
-  logger: { warn: (obj: unknown, msg: string) => void; info: (obj: unknown, msg: string) => void },
+async function sendPatraEmail(
+  email: string,
+  data: Record<string, string>,
+  logger: PatraLogger,
 ): Promise<boolean> {
   const config = readPatraConfig();
   if (!config) return false;
-  if (!input.email.trim()) return false;
+  if (!email.trim()) return false;
 
   const auth = Buffer.from(`${config.user}:${config.password}`).toString("base64");
   try {
@@ -54,14 +65,12 @@ export async function sendWelcomeEmail(
       },
       body: JSON.stringify({
         subscriber_mode: "external",
-        subscriber_emails: [input.email.trim()],
+        subscriber_emails: [email.trim()],
         template_id: config.templateId,
         content_type: "html",
         data: {
-          name: input.name?.trim() || input.email.split("@")[0],
-          email: input.email.trim(),
-          company_name: input.companyName?.trim() || "your workspace",
-          role: input.role ?? "member",
+          ...data,
+          email: email.trim(),
           login_url: `${config.landingUrl}/`,
         },
       }),
@@ -70,16 +79,69 @@ export async function sendWelcomeEmail(
       const body = await response.text().catch(() => "");
       logger.warn(
         { status: response.status, body: body.slice(0, 300) },
-        "Welcome email failed via Patra",
+        "Patra email failed",
       );
       return false;
     }
-    logger.info({ email: input.email }, "Welcome email sent via Patra");
+    logger.info({ email: email.trim() }, "Patra email sent");
     return true;
   } catch (err) {
-    logger.warn({ err }, "Welcome email request to Patra failed");
+    logger.warn({ err }, "Patra email request failed");
     return false;
   }
+}
+
+/**
+ * Sends the "you now have access" email through Patra's transactional API.
+ * Best-effort: returns false and logs instead of throwing, so granting access
+ * never fails because the mail service is down.
+ */
+export async function sendWelcomeEmail(
+  input: WelcomeEmailInput,
+  logger: PatraLogger,
+): Promise<boolean> {
+  return sendPatraEmail(
+    input.email,
+    {
+      name: input.name?.trim() || input.email.split("@")[0],
+      company_name: input.companyName?.trim() || "your workspace",
+      role: input.role ?? "member",
+      assignment: "Full workspace access",
+    },
+    logger,
+  );
+}
+
+/**
+ * Sends the team + project assignment email through the same Patra welcome
+ * template. Used when a human is added to a team, so the invite names the
+ * workspace, team, projects, and agents they were assigned.
+ */
+export async function sendTeamAssignmentEmail(
+  input: TeamAssignmentEmailInput,
+  logger: PatraLogger,
+): Promise<boolean> {
+  const projectLabel =
+    input.projectNames.length > 0 ? input.projectNames.join(", ") : "No project assigned yet";
+  const agentLabel =
+    input.agentNames.length > 0 ? input.agentNames.join(", ") : "No agent assigned yet";
+  const roleParts = [input.membershipRole?.trim() || "Team member", input.teamName];
+  const extraProjects = input.projectNames.filter((name) => name !== input.teamName);
+  if (extraProjects.length > 0) roleParts.push(extraProjects.join(", "));
+
+  return sendPatraEmail(
+    input.email,
+    {
+      name: input.name?.trim() || input.email.split("@")[0],
+      company_name: input.companyName?.trim() || "your workspace",
+      role: roleParts.join(" — "),
+      team_name: input.teamName,
+      project_names: projectLabel,
+      agent_names: agentLabel,
+      assignment: `Team: ${input.teamName} · Projects: ${projectLabel} · Agents: ${agentLabel}`,
+    },
+    logger,
+  );
 }
 
 /**
@@ -89,7 +151,7 @@ export async function sendWelcomeEmail(
 export async function sendCompanyAccessWelcomeEmail(
   db: Db,
   input: { userId: string; companyId: string },
-  logger: { warn: (obj: unknown, msg: string) => void; info: (obj: unknown, msg: string) => void },
+  logger: PatraLogger,
 ): Promise<boolean> {
   if (!isWelcomeEmailConfigured()) return false;
   const [user, company] = await Promise.all([

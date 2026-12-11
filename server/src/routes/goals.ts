@@ -3,7 +3,7 @@ import type { Db } from "@paperclipai/db";
 import { createGoalSchema, updateGoalSchema } from "@paperclipai/shared";
 import { trackGoalCreated } from "@paperclipai/shared/telemetry";
 import { validate } from "../middleware/validate.js";
-import { goalService, logActivity } from "../services/index.js";
+import { goalService, logActivity, policyService, resolveHumanApprovalForActor } from "../services/index.js";
 import { assertCompanyAccess, getActorInfo } from "./authz.js";
 import { getTelemetryClient } from "../telemetry.js";
 
@@ -32,8 +32,25 @@ export function goalRoutes(db: Db) {
   router.post("/companies/:companyId/goals", validate(createGoalSchema), async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
-    const goal = await svc.create(companyId, req.body);
     const actor = getActorInfo(req);
+    const humanApproved = await resolveHumanApprovalForActor(db, actor);
+    await policyService(db).enforce({
+      companyId,
+      action: "goal.create",
+      resourceType: "goal",
+      actor: {
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        agentId: actor.agentId,
+        runId: actor.runId,
+      },
+      context: {
+        humanApproved,
+        level: req.body.level,
+        ...(actor.runId ? { runId: actor.runId } : {}),
+      },
+    });
+    const goal = await svc.create(companyId, req.body);
     await logActivity(db, {
       companyId,
       actorType: actor.actorType,

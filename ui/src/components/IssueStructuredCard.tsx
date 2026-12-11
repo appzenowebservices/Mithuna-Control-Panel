@@ -4,12 +4,22 @@ import { MarkdownBody } from "./MarkdownBody";
 import { Button } from "@/components/ui/button";
 import {
   AlertTriangle, CheckCircle2, Check, HelpCircle, ShieldAlert, GitBranch, PieChart,
-  Stars, Sparkles, Download, RefreshCw, Send, Database, X, Play, ExternalLink,
+  Stars, Orbit, Download, RefreshCw, Send, Database, X, Play, ExternalLink,
   FileJson, FileText
 } from "lucide-react";
 
 type Payload = {
   layout: string;
+  soul?: {
+    enabled?: boolean;
+    persona?: string;
+    mood?: string;
+    energy?: string;
+    stance?: string;
+    signature?: string;
+    traits?: string[];
+    tendencies?: string[];
+  };
   metadata: { issue_title: string; status_badge: { label: string; variant: string; icon?: string }; capable_badge?: { label: string; variant: string; icon?: string } };
   agent_info?: { name: string; id: string; avatar_icon?: string };
   sections?: Array<{ id: string; title: string; component: string; variant?: string; message?: string; language?: string; code?: string; data?: unknown; items?: unknown[]; steps?: unknown[] }>;
@@ -35,24 +45,53 @@ function SectionCard({ title, children, icon }: { title: string; children: React
 }
 
 export function IssueStructuredCard({ payload, soulEnabled }: { payload: Payload; soulEnabled?: boolean }) {
-  if (soulEnabled) {
-    return (
-      <GlassCard className="relative overflow-hidden p-6 text-center">
-        <div className="absolute inset-0 backdrop-blur-md bg-background/60" />
-        <div className="relative space-y-2">
-          <div className="mx-auto h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center"><Sparkles className="h-5 w-5 text-primary" /></div>
-          <p className="text-sm font-black">Soul reincarnating soon</p>
-          <p className="text-xs text-muted-foreground">Structured view is paused while SOUL is on — upcoming feature with personality-aware cards.</p>
-        </div>
-      </GlassCard>
-    );
-  }
-  const meta = payload.metadata;
-  const sections = payload.sections ?? [];
-  const statusVariant = badgeVariantClass[meta.status_badge.variant] ?? badgeVariantClass.neutral;
+  const meta = payload.metadata ?? {
+    issue_title: "",
+    status_badge: { label: "UNKNOWN", variant: "neutral" },
+  };
+  const sections = Array.isArray(payload.sections) ? payload.sections : [];
+  const soul = payload.soul;
+  const soulTraits = Array.isArray(soul?.traits) ? soul.traits : [];
+  const showSoul = soulEnabled ?? Boolean(soul?.enabled);
+  const statusVariant = badgeVariantClass[meta.status_badge?.variant ?? "neutral"] ?? badgeVariantClass.neutral;
 
   return (
     <GlassCard className="overflow-hidden p-0">
+      {showSoul && (
+        <div className="border-b border-violet-500/20 bg-violet-500/5 px-3 sm:px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-violet-700 dark:text-violet-300">
+              <Orbit className="h-3 w-3" /> SOUL
+            </span>
+            {soul?.mood && (
+              <span className="rounded-full border border-violet-500/20 bg-background/70 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                mood: {soul.mood}
+              </span>
+            )}
+            {soul?.energy && (
+              <span className="rounded-full border border-violet-500/20 bg-background/70 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                energy: {soul.energy}
+              </span>
+            )}
+            {soul?.stance && (
+              <span className="ml-auto text-[11px] font-medium text-violet-700 dark:text-violet-300">{soul.stance}</span>
+            )}
+          </div>
+          {soul?.persona && <p className="mt-2 text-xs font-semibold leading-relaxed text-foreground">{soul.persona}</p>}
+          {soulTraits.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {soulTraits.slice(0, 4).map((trait, index) => (
+                <span key={`${trait}-${index}`} className="rounded-full border border-violet-500/20 bg-background/60 px-2 py-0.5 text-[10px] text-muted-foreground">
+                  {trait}
+                </span>
+              ))}
+            </div>
+          )}
+          {soul?.signature && (
+            <p className="mt-1.5 text-[11px] italic text-violet-700 dark:text-violet-300">{soul.signature}</p>
+          )}
+        </div>
+      )}
       {/* Header */}
       <div className="px-3 sm:px-4 py-3 border-b border-border/60 flex flex-wrap items-center gap-2">
         <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold", statusVariant)}>

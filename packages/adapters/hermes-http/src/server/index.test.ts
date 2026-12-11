@@ -182,7 +182,7 @@ describe("hermes_http execute", () => {
     expect(result.resultJson.error).toBe("model credit error");
   });
 
-  it("forwards workMode and issueId from paperclipIssue context", async () => {
+  it("forwards workMode, issueId, and issue SOUL mode in conversation mode", async () => {
     chatMock.mockResolvedValue({
       session_id: "s1",
       response: "ok",
@@ -191,12 +191,13 @@ describe("hermes_http execute", () => {
 
     await execute({
       runId: "run1",
-      agent: { id: "a1", companyId: "c1" } as never,
+      agent: { id: "a1", companyId: "c1", name: "Arjun", soulEnabled: true } as never,
       runtime: {} as never,
-      config: {},
+      config: { soulTemplate: "You are Arjun.", astrologyVectors: { aggregate: { agency: 0.8 } } },
       context: {
         prompt: "hello",
-        paperclipIssue: { id: "issue-9", workMode: "planning", title: "Plan first" },
+        interactionMode: "conversation",
+        paperclipIssue: { id: "issue-9", workMode: "planning", title: "Plan first", soulEnabled: true },
       },
       onLog: vi.fn(async () => {}),
     } as never);
@@ -204,6 +205,37 @@ describe("hermes_http execute", () => {
     expect(chatMock).toHaveBeenCalledTimes(1);
     expect(chatMock.mock.calls[0][0].workMode).toBe("planning");
     expect(chatMock.mock.calls[0][0].issueId).toBe("issue-9");
+    expect(chatMock.mock.calls[0][0].issueSoulEnabled).toBe(true);
+    expect(chatMock.mock.calls[0][0].soulEnabled).toBe(true);
+    expect(chatMock.mock.calls[0][0].soulTemplate).toBe("You are Arjun.");
+    expect(chatMock.mock.calls[0][0].agentName).toBe("Arjun");
+  });
+
+  it("keeps task runs mechanical even when soul data is present", async () => {
+    chatMock.mockResolvedValue({
+      session_id: "s1",
+      response: "ok",
+      exitCode: 0,
+    });
+
+    await execute({
+      runId: "run1",
+      agent: { id: "a1", companyId: "c1", name: "Arjun", soulEnabled: true } as never,
+      runtime: {} as never,
+      config: { soulTemplate: "You are Arjun.", astrologyVectors: { aggregate: { agency: 0.8 } } },
+      context: {
+        prompt: "hello",
+        interactionMode: "task",
+        paperclipIssue: { id: "issue-9", workMode: "standard", title: "Do work", soulEnabled: true },
+      },
+      onLog: vi.fn(async () => {}),
+    } as never);
+
+    const request = chatMock.mock.calls[0][0];
+    expect(request.issueSoulEnabled).toBe(false);
+    expect(request.soulEnabled).toBe(false);
+    expect(request.soulTemplate).toBeNull();
+    expect(request.astrologyVectors).toBeNull();
   });
 
   it("omits workMode and issueId when paperclipIssue is absent", async () => {
@@ -224,6 +256,7 @@ describe("hermes_http execute", () => {
 
     expect(chatMock.mock.calls[0][0].workMode).toBeUndefined();
     expect(chatMock.mock.calls[0][0].issueId).toBeUndefined();
+    expect(chatMock.mock.calls[0][0].issueSoulEnabled).toBe(false);
   });
 
   it("survives a failed skills fetch: wake completes, gate stays deny-closed, disk untouched", async () => {

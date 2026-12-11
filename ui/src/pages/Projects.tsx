@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Project, ResourceMembershipState } from "@paperclipai/shared";
 import { projectsApi } from "../api/projects";
+import { teamsApi } from "../api/teams";
 import { useCompany } from "../context/CompanyContext";
 import { useDialogActions } from "../context/DialogContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
@@ -19,7 +20,7 @@ import {
   useResourceMemberships,
 } from "../hooks/useResourceMemberships";
 import { Button } from "@/components/ui/button";
-import { ArrowUpRight, Hexagon, Plus, LayoutGrid, Sparkles } from "lucide-react";
+import { ArrowUpRight, FolderKanban, Hexagon, Plus, LayoutGrid, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 
 function compareProjectNames(left: Project, right: Project) {
@@ -74,6 +75,7 @@ function ProjectStat({ label, value }: { label: string; value: string }) {
 
 interface ProjectCardProps {
   project: Project;
+  teamName?: string | null;
   membershipState: ResourceMembershipState;
   pending: boolean;
   pendingState?: ResourceMembershipState | null;
@@ -84,6 +86,7 @@ interface ProjectCardProps {
 
 function ProjectFeaturedCard({
   project,
+  teamName,
   membershipState,
   pending,
   pendingState,
@@ -113,6 +116,17 @@ function ProjectFeaturedCard({
         {project.description && (
           <p className="mt-2 line-clamp-3 text-sm font-medium text-muted-foreground">{project.description}</p>
         )}
+        <span
+          className={cn(
+            "mt-2 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider",
+            teamName
+              ? "border-border/60 bg-secondary/50 text-foreground/80"
+              : "border-amber-500/40 bg-amber-50/50 text-amber-700",
+          )}
+        >
+          <FolderKanban className="h-3 w-3" />
+          {teamName ?? "No team — company-wide"}
+        </span>
       </div>
       <div className="grid grid-cols-3 gap-2">
         <ProjectStat label="Tasks" value={formatNumber(project.taskCount ?? 0)} />
@@ -139,6 +153,7 @@ function ProjectFeaturedCard({
 
 function ProjectBentoCard({
   project,
+  teamName,
   membershipState,
   pending,
   pendingState,
@@ -166,6 +181,16 @@ function ProjectBentoCard({
       )}
       <div className="mt-auto flex items-center justify-between gap-2 pt-2">
         <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={cn(
+              "rounded-xl border px-2 py-1 text-[10px] font-black",
+              teamName
+                ? "border-border/60 bg-secondary/50 text-foreground/80"
+                : "border-amber-500/40 bg-amber-50/50 text-amber-700",
+            )}
+          >
+            {teamName ?? "No team"}
+          </span>
           <span className="rounded-xl border border-border/60 bg-secondary/50 px-2 py-1 text-[10px] font-black tabular-nums text-foreground/80">
             {formatNumber(project.taskCount ?? 0)} tasks
           </span>
@@ -209,6 +234,17 @@ export function Projects() {
     queryFn: () => projectsApi.list(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
+
+  const { data: teams = [] } = useQuery({
+    queryKey: queryKeys.teams.list(selectedCompanyId!),
+    queryFn: () => teamsApi.list(selectedCompanyId!),
+    enabled: !!selectedCompanyId,
+  });
+
+  const teamNameById = useMemo(
+    () => new Map(teams.map((team) => [team.id, team.name] as const)),
+    [teams],
+  );
   const membershipsQuery = useResourceMemberships(selectedCompanyId);
   const membershipMutation = useResourceMembershipMutation(selectedCompanyId);
   const projects = useMemo(
@@ -322,6 +358,7 @@ export function Projects() {
                       membershipMutation.variables.resourceId === project.id;
                     const cardProps = {
                       project,
+                      teamName: project.teamId ? teamNameById.get(project.teamId) ?? null : null,
                       membershipState: state,
                       pending,
                       pendingState: pending ? membershipMutation.variables?.state : null,

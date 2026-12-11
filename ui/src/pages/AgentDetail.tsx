@@ -44,7 +44,7 @@ import { BudgetPolicyCard } from "../components/BudgetPolicyCard";
 import { TrustPresetSection } from "../components/TrustPresetSection";
 import { FileTree, buildFileTree } from "../components/FileTree";
 import { SkillBadge } from "../components/SkillBadge";
-import { PersonaGenerator } from "../components/PersonaGenerator";
+import { AgentSoulControl } from "../components/PersonaGenerator";
 import { KnowledgeGraphCanvas } from "../components/KnowledgeGraphCanvas";
 import { ScrollToBottom } from "../components/ScrollToBottom";
 import { SourceResolvedFoldCallout } from "../components/SourceResolvedFoldCallout";
@@ -78,11 +78,12 @@ import {
   HelpCircle,
   FolderOpen,
   AlertTriangle,
+  ImageUp,
 } from "lucide-react";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
-import { AgentIcon, AgentIconPicker } from "../components/AgentIconPicker";
+import { AgentIcon, AgentIconPicker, isAgentImageIcon } from "../components/AgentIconPicker";
 import { RunTranscriptView, type TranscriptMode } from "../components/transcript/RunTranscriptView";
 import {
   isUuidLike,
@@ -850,6 +851,30 @@ export function AgentDetail() {
     },
   });
 
+  const iconUploadInputRef = useRef<HTMLInputElement>(null);
+  const uploadIcon = useMutation({
+    mutationFn: async (file: File) => {
+      if (!resolvedCompanyId) throw new Error("Select a company before uploading an image.");
+      const asset = await assetsApi.uploadImage(resolvedCompanyId, file, "agents");
+      return agentsApi.update(
+        agentLookupRef,
+        { icon: `/api/assets/${asset.assetId}/content` },
+        resolvedCompanyId,
+      );
+    },
+    onSuccess: () => {
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: queryKeys.agents.detail(routeAgentRef) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.agents.detail(agentLookupRef) });
+      if (resolvedCompanyId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.agents.list(resolvedCompanyId) });
+      }
+    },
+    onError: (error) => {
+      setActionError(error instanceof Error ? error.message : "Agent image upload failed.");
+    },
+  });
+
   const updatePermissions = useMutation({
     mutationFn: (permissions: AgentPermissionUpdate) =>
       agentsApi.updatePermissions(agentLookupRef, permissions, resolvedCompanyId ?? undefined),
@@ -992,15 +1017,47 @@ export function AgentDetail() {
       ) : null}
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
-          <AgentIconPicker
-            value={agent.icon}
-            onChange={(icon) => updateIcon.mutate(icon)}
-          >
-            <button className="shrink-0 flex items-center justify-center h-12 w-12 rounded-lg bg-accent hover:bg-accent/80 transition-colors">
-              <AgentIcon icon={agent.icon} className="h-6 w-6" />
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="group relative shrink-0">
+            <AgentIconPicker
+              value={agent.icon}
+              onChange={(icon) => updateIcon.mutate(icon)}
+              onUploadImage={(file) => uploadIcon.mutate(file)}
+              uploading={uploadIcon.isPending}
+            >
+              <button className="shrink-0 flex items-center justify-center h-12 w-12 overflow-hidden rounded-lg bg-accent hover:bg-accent/80 transition-colors">
+                <AgentIcon
+                  icon={agent.icon}
+                  className={isAgentImageIcon(agent.icon) ? "h-12 w-12" : "h-6 w-6"}
+                />
+              </button>
+            </AgentIconPicker>
+            <button
+              type="button"
+              onClick={() => iconUploadInputRef.current?.click()}
+              disabled={uploadIcon.isPending}
+              className="absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full border border-border bg-background text-muted-foreground opacity-0 shadow-sm transition-opacity focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed"
+              title="Upload agent image"
+              aria-label="Upload agent image"
+            >
+              {uploadIcon.isPending ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <ImageUp className="h-3 w-3" />
+              )}
             </button>
-          </AgentIconPicker>
+            <input
+              ref={iconUploadInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.currentTarget.value = "";
+                if (file) uploadIcon.mutate(file);
+              }}
+            />
+          </div>
           <div className="min-w-0">
             <h2 className="text-2xl font-bold truncate">{agent.name}</h2>
             <p className="text-sm text-muted-foreground truncate">
@@ -1008,6 +1065,7 @@ export function AgentDetail() {
               {agent.title ? ` - ${agent.title}` : ""}
             </p>
           </div>
+          <AgentSoulControl agent={agent} companyId={resolvedCompanyId ?? undefined} />
         </div>
         <AgentActionButtons
           agent={agent}
@@ -2376,7 +2434,6 @@ function PromptsTab({
             </div>
           )}
 
-          <PersonaGenerator agentId={agent.id} companyId={companyId} />
           <FileTree
             nodes={fileTree}
             selectedFile={selectedOrEntryFile}

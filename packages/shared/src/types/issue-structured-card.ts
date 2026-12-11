@@ -9,8 +9,20 @@ export const STRUCTURED_CARD_SCENARIO_CODES = [
 
 export type StructuredCardScenarioCode = typeof STRUCTURED_CARD_SCENARIO_CODES[number];
 
+export interface StructuredCardSoul {
+  enabled?: boolean;
+  persona?: string;
+  mood?: string;
+  energy?: string;
+  stance?: string;
+  signature?: string;
+  traits?: string[];
+  tendencies?: string[];
+}
+
 export interface StructuredCardPayload {
   layout: "issue_detail_card";
+  soul?: StructuredCardSoul;
   metadata: {
     issue_title: string;
     status_badge: { label: string; variant: "success" | "warning" | "danger" | "info" | "neutral"; icon?: string };

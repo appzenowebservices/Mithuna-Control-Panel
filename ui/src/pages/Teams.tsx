@@ -1,123 +1,132 @@
-import { useState } from "react";
-import { Plus, Users, Edit3, Trash2, Sparkles } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  FolderKanban,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { useCompany } from "@/context/CompanyContext";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
+import { useToast } from "@/context/ToastContext";
 import { teamsApi } from "@/api/teams";
+import { projectsApi } from "@/api/projects";
 import { queryKeys } from "@/lib/queryKeys";
+import { Link } from "@/lib/router";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { Team } from "@paperclipai/shared";
-import { PageHeader, GlassCard, CountBadge, BentoGrid, MetaPill, IconChip } from "@/components/design-system";
+import { PageHeader, GlassCard, CountBadge, IconChip, MetaPill } from "@/components/design-system";
 
-interface TeamBentoCardProps {
-  team: Team;
-  featured?: boolean;
-  onDelete: () => void;
-  onUpdate: (updates: Partial<Omit<Team, "id">>) => void;
+const COLOR_PRESETS = ["#c2410c", "#0f766e", "#7c3aed", "#2563eb", "#be123c", "#4d7c0f"];
+
+interface TeamDraft {
+  name: string;
+  description: string;
+  color: string;
 }
 
-function TeamBentoCard({ team, featured, onDelete, onUpdate }: TeamBentoCardProps) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(team.name);
-  const [description, setDescription] = useState(team.description ?? "");
+const EMPTY_DRAFT: TeamDraft = { name: "", description: "", color: COLOR_PRESETS[0] };
 
-  const handleSave = () => {
-    onUpdate({ name, description: description || null });
-    setEditing(false);
-  };
+function TeamCard({ team, projectCount }: { team: Team; projectCount: number }) {
+  const accent = team.color || "#c2410c";
+  const agents = team.agentCount ?? 0;
 
   return (
-    <div
-      className={cn(
-        "group relative flex flex-col gap-3 rounded-3xl border-2 p-5 shadow-xl backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-2xl",
-        featured
-          ? "overflow-hidden border-primary/40 bg-gradient-to-br from-primary/25 via-card/80 to-card/70 p-6"
-          : "border-border/80 bg-card/80",
-        featured && "sm:col-span-2 lg:col-span-2 lg:row-span-2",
-      )}
+    <Link
+      to={`/teams/${team.id}`}
+      className="group relative flex flex-col gap-4 overflow-hidden rounded-3xl border-2 border-border/80 bg-card/85 p-5 text-left no-underline shadow-lg backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-2xl"
     >
-      {featured && (
-        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-primary/20 blur-2xl" />
-      )}
+      <span
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-1.5"
+        style={{ background: accent }}
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full opacity-25 blur-2xl transition-opacity group-hover:opacity-40"
+        style={{ background: accent }}
+      />
+
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <IconChip icon={featured ? Sparkles : Users} size={featured ? "md" : "sm"} />
-          {editing ? (
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-xl border border-border/60 bg-card/80 px-3 py-1.5 text-sm font-medium text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-              autoFocus
-            />
-          ) : (
-            <h3 className={cn("truncate font-black tracking-tight text-foreground", featured ? "text-2xl" : "text-base")}>
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className="flex size-11 shrink-0 items-center justify-center rounded-2xl border text-white shadow-sm"
+            style={{ background: accent, borderColor: accent }}
+          >
+            <Users className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="truncate text-base font-black tracking-tight text-foreground">
               {team.name}
             </h3>
-          )}
-        </div>
-        <div className="flex gap-1 shrink-0">
-          {editing ? (
-            <button
-              onClick={handleSave}
-              className="rounded-xl border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-bold text-primary transition-colors hover:bg-primary/25"
-            >
-              Save
-            </button>
-          ) : null}
-          <button
-            onClick={() => setEditing(!editing)}
-            className="rounded-xl p-1.5 text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-muted/40 hover:text-foreground"
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            onClick={onDelete}
-            className="rounded-xl p-1.5 text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+            <p className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
+              {team.description || "No description yet"}
+            </p>
+          </div>
         </div>
       </div>
-      {editing ? (
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="w-full resize-none rounded-xl border border-border/60 bg-card/80 px-3 py-2 text-xs text-muted-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-          rows={2}
-          placeholder="Description"
-        />
-      ) : (
-        team.description && (
-          <p className="line-clamp-2 text-xs font-medium text-muted-foreground">{team.description}</p>
-        )
-      )}
-      <div className="mt-auto flex items-center gap-1.5 pt-2">
+
+      <div className="flex flex-wrap items-center gap-1.5">
         <MetaPill>
           <Users className="mr-1 h-3 w-3" />
-          Team
+          {agents} {agents === 1 ? "agent" : "agents"}
         </MetaPill>
-        {team.color && (
-          <MetaPill className="gap-1.5">
-            <span
-              className="inline-block h-2.5 w-2.5 rounded-full border border-border"
-              style={{ backgroundColor: team.color }}
-            />
-            {team.color}
-          </MetaPill>
+        <MetaPill className={projectCount === 0 ? "border-amber-500/40 text-amber-700" : undefined}>
+          <FolderKanban className="mr-1 h-3 w-3" />
+          {projectCount} {projectCount === 1 ? "project" : "projects"}
+        </MetaPill>
+        {agents === 0 ? (
+          <MetaPill className="text-amber-700">Needs an agent</MetaPill>
+        ) : projectCount === 0 ? (
+          <MetaPill className="text-amber-700">No project</MetaPill>
+        ) : (
+          <MetaPill className="text-emerald-700">Active team</MetaPill>
         )}
+        <MetaPill>
+          <span
+            className="mr-1 inline-block h-2.5 w-2.5 rounded-full border border-border"
+            style={{ background: accent }}
+          />
+          {accent}
+        </MetaPill>
       </div>
-    </div>
+
+      <div className="mt-auto flex items-center justify-between border-t border-border/60 pt-3 text-xs font-bold text-muted-foreground">
+        <span>{new Date(team.createdAt).toLocaleDateString()}</span>
+        <span className="inline-flex items-center gap-1 text-primary transition-transform group-hover:translate-x-0.5">
+          Open team
+          <ArrowRight className="size-3.5" />
+        </span>
+      </div>
+    </Link>
   );
 }
 
 export function Teams() {
   const { selectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
-  const [creating, setCreating] = useState(false);
+  const { pushToast } = useToast();
+  const queryClient = useQueryClient();
+
+  const [search, setSearch] = useState("");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [draft, setDraft] = useState<TeamDraft>(EMPTY_DRAFT);
+  const [createProject, setCreateProject] = useState(true);
 
   const { data: teams, isLoading } = useQuery({
     queryKey: queryKeys.teams.list(selectedCompanyId!),
@@ -125,28 +134,80 @@ export function Teams() {
     enabled: !!selectedCompanyId,
   });
 
-  const [newName, setNewName] = useState("");
+  const { data: projects = [] } = useQuery({
+    queryKey: queryKeys.projects.list(selectedCompanyId!),
+    queryFn: () => projectsApi.list(selectedCompanyId!),
+    enabled: !!selectedCompanyId,
+  });
 
-  const handleCreate = async () => {
-    if (!newName.trim() || !selectedCompanyId) return;
-    setCreating(true);
-    try {
-      await teamsApi.create(selectedCompanyId, { name: newName.trim() });
-      setNewName("");
-    } finally {
-      setCreating(false);
+  const projectCountByTeam = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const project of projects) {
+      if (!project.teamId) continue;
+      counts.set(project.teamId, (counts.get(project.teamId) ?? 0) + 1);
     }
-  };
+    return counts;
+  }, [projects]);
 
-  const handleDelete = async (teamId: string) => {
-    await teamsApi.delete(teamId, selectedCompanyId!);
-  };
+  const invalidate = () =>
+    selectedCompanyId &&
+    queryClient.invalidateQueries({ queryKey: queryKeys.teams.list(selectedCompanyId) });
 
-  const handleUpdate = async (teamId: string, updates: Partial<Omit<Team, "id">>) => {
-    await teamsApi.update(teamId, selectedCompanyId!, updates);
-  };
+  const createMutation = useMutation({
+    mutationFn: () =>
+      teamsApi.create(selectedCompanyId!, {
+        name: draft.name.trim(),
+        description: draft.description.trim() || null,
+        color: draft.color,
+        createProject,
+      }),
+    onSuccess: async () => {
+      setDialogOpen(false);
+      setDraft(EMPTY_DRAFT);
+      setCreateProject(true);
+      await Promise.all([
+        invalidate(),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.projects.list(selectedCompanyId!),
+        }),
+      ]);
+      pushToast({
+        title: createProject ? "Team and project created" : "Team created",
+        tone: "success",
+      });
+    },
+    onError: (error) =>
+      pushToast({
+        title: "Could not create team",
+        body: error instanceof Error ? error.message : "Unknown error",
+        tone: "error",
+      }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (teamId: string) => teamsApi.delete(teamId, selectedCompanyId!),
+    onSuccess: async () => {
+      await invalidate();
+      pushToast({ title: "Team deleted", tone: "success" });
+    },
+  });
 
   setBreadcrumbs([{ label: "Teams" }]);
+
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    const rows = teams ?? [];
+    if (!needle) return rows;
+    return rows.filter((team) =>
+      [team.name, team.description ?? ""]
+        .some((value) => value.toLowerCase().includes(needle)),
+    );
+  }, [teams, search]);
+
+  const totalAgents = useMemo(
+    () => (teams ?? []).reduce((sum, team) => sum + (team.agentCount ?? 0), 0),
+    [teams],
+  );
 
   if (!selectedCompanyId) {
     return <EmptyState icon={Plus} message="Select a company to view teams." />;
@@ -157,54 +218,194 @@ export function Teams() {
   }
 
   return (
-    <div className="max-w-6xl space-y-8 pb-16">
-      <PageHeader
-        icon={Users}
-        title="Teams"
-        description="Organize your agents into focused teams."
-      />
+    <div className="max-w-6xl space-y-7 pb-16">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageHeader
+          icon={Users}
+          title="Teams"
+          description="Organize your agents into focused teams. Every team becomes its own zone in the simulation."
+        />
+        <Button
+          onClick={() => setDialogOpen(true)}
+          className="h-10 cursor-pointer gap-2 rounded-xl px-4 font-bold shadow-sm"
+        >
+          <Plus className="h-4 w-4" />
+          New team
+        </Button>
+      </div>
 
-      <GlassCard className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            placeholder="New team name"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            className="h-10 w-56 rounded-xl border border-border/60 bg-card/80 px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      <div className="grid gap-3 sm:grid-cols-3">
+        <GlassCard className="flex items-center justify-between px-4 py-3">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+              Teams
+            </p>
+            <p className="mt-1 text-2xl font-black tabular-nums">{teams?.length ?? 0}</p>
+          </div>
+          <IconChip icon={Users} size="md" />
+        </GlassCard>
+        <GlassCard className="flex items-center justify-between px-4 py-3">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+              Agents assigned
+            </p>
+            <p className="mt-1 text-2xl font-black tabular-nums">{totalAgents}</p>
+          </div>
+          <IconChip icon={Sparkles} size="md" />
+        </GlassCard>
+        <GlassCard className="flex items-center justify-between px-4 py-3">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+              Unstaffed
+            </p>
+            <p className="mt-1 text-2xl font-black tabular-nums">
+              {(teams ?? []).filter((team) => (team.agentCount ?? 0) === 0).length}
+            </p>
+          </div>
+          <IconChip icon={Users} size="md" />
+        </GlassCard>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="relative block w-full max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search teams"
+            className="h-10 rounded-xl pl-9"
           />
-          <Button onClick={handleCreate} disabled={creating || !newName.trim()} className="h-10 cursor-pointer gap-2 rounded-xl px-4 font-bold shadow-sm">
-            <Plus className="h-4 w-4" />
-            Create
-          </Button>
-        </div>
-        {teams && teams.length > 0 && (
+        </label>
+        {teams && teams.length > 0 ? (
           <CountBadge>
-            {teams.length} team{teams.length !== 1 ? "s" : ""}
+            {filtered.length} of {teams.length} teams
           </CountBadge>
-        )}
-      </GlassCard>
+        ) : null}
+      </div>
 
       {teams && teams.length === 0 ? (
         <EmptyState
-          icon={Plus}
-          message="Create your first team to get started."
+          icon={Users}
+          message="Create your first team to organize agents and unlock a team zone in the simulation."
           action="Create Team"
-          onAction={() => setCreating(true)}
+          onAction={() => setDialogOpen(true)}
         />
+      ) : filtered.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border px-6 py-14 text-center">
+          <p className="text-sm font-semibold">No teams match “{search}”.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Try a different name.</p>
+        </div>
       ) : (
-        <BentoGrid>
-          {teams?.map((team, index) => (
-            <TeamBentoCard
-              key={team.id}
-              team={team}
-              featured={index === 0}
-              onDelete={() => handleDelete(team.id)}
-              onUpdate={(updates) => handleUpdate(team.id, updates)}
-            />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((team) => (
+            <div key={team.id} className="group/card relative">
+              <TeamCard team={team} projectCount={projectCountByTeam.get(team.id) ?? 0} />
+              <button
+                type="button"
+                title={`Delete ${team.name}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (window.confirm(`Delete team “${team.name}”? This cannot be undone.`)) {
+                    deleteMutation.mutate(team.id);
+                  }
+                }}
+                className="absolute right-3 top-4 rounded-lg border border-border/60 bg-card/90 p-1.5 text-muted-foreground opacity-0 shadow-sm transition-opacity hover:border-destructive/40 hover:text-destructive group-hover/card:opacity-100"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </div>
           ))}
-        </BentoGrid>
+        </div>
       )}
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-md gap-0 overflow-hidden rounded-2xl p-0">
+          <div className="border-b border-border/70 px-5 py-4">
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold">New team</DialogTitle>
+              <DialogDescription>
+                Give the team a name and color. You can assign agents and a lead afterwards.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+          <div className="space-y-4 px-5 py-5">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                Name
+              </span>
+              <Input
+                value={draft.name}
+                onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))}
+                placeholder="e.g. Growth, Support, Research"
+                autoFocus
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && draft.name.trim()) createMutation.mutate();
+                }}
+              />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                Description
+              </span>
+              <textarea
+                value={draft.description}
+                onChange={(event) =>
+                  setDraft((prev) => ({ ...prev, description: event.target.value }))
+                }
+                rows={3}
+                placeholder="What is this team responsible for?"
+                className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none transition-colors focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </label>
+            <div className="space-y-1.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                Color
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {COLOR_PRESETS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={`Use color ${color}`}
+                    onClick={() => setDraft((prev) => ({ ...prev, color }))}
+                    className={cn(
+                      "size-8 rounded-full border-2 transition-transform hover:scale-105",
+                      draft.color === color ? "border-foreground" : "border-transparent",
+                    )}
+                    style={{ background: color }}
+                  />
+                ))}
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3">
+              <input
+                type="checkbox"
+                checked={createProject}
+                onChange={(event) => setCreateProject(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0"
+              />
+              <span className="text-sm">
+                <span className="font-bold text-foreground">Create a project for this team</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Recommended. The project is linked to this team so work has an owner from day one.
+                </span>
+              </span>
+            </label>
+          </div>
+          <DialogFooter className="border-t border-border/70 px-5 py-3">
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => createMutation.mutate()}
+              disabled={createMutation.isPending || !draft.name.trim()}
+            >
+              {createMutation.isPending ? "Creating…" : "Create team"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

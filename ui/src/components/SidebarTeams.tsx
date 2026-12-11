@@ -1,14 +1,15 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { teamsApi } from "@/api/teams";
 import { useCompany } from "@/context/CompanyContext";
 import { queryKeys } from "@/lib/queryKeys";
+import { useNavigate } from "@/lib/router";
 import { SidebarSection } from "./SidebarSection";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { Users, Plus } from "lucide-react";
 
 export function SidebarTeams() {
   const { selectedCompanyId } = useCompany();
-  const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const { data: teams } = useQuery({
     queryKey: queryKeys.teams.list(selectedCompanyId!),
@@ -16,27 +17,18 @@ export function SidebarTeams() {
     enabled: !!selectedCompanyId,
   });
 
-  const createTeam = useMutation({
-    mutationFn: (companyId: string) => teamsApi.create(companyId, { name: "Default Team" }),
-    onSuccess: (_, companyId) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.teams.list(companyId) });
-    },
-  });
-
   if (!selectedCompanyId) return null;
 
   return (
     <SidebarSection
       label="Teams"
-      headerAction={
-        selectedCompanyId
-          ? {
-              icon: Plus,
-              ariaLabel: "Create new team",
-              onClick: () => createTeam.mutate(selectedCompanyId),
-            }
-          : undefined
-      }
+      headerAction={{
+        icon: Plus,
+        ariaLabel: "Create a new team",
+        // The team name matters now: open the Teams page where the create
+        // dialog collects a name instead of silently adding "Default Team".
+        onClick: () => navigate("/teams"),
+      }}
     >
       {teams && teams.length > 0 ? (
         teams.map((team) => (

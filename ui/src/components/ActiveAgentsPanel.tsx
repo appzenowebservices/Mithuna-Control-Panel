@@ -4,6 +4,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import type { Issue, IssueRecoveryAction } from "@paperclipai/shared";
 import { heartbeatsApi, type LiveRunForIssue } from "../api/heartbeats";
 import type { TranscriptEntry } from "../adapters";
+import { agentsApi } from "../api/agents";
 import { issuesApi } from "../api/issues";
 import { queryKeys } from "../lib/queryKeys";
 import { cn, relativeTime } from "../lib/utils";
@@ -79,6 +80,14 @@ export function ActiveAgentsPanel({
     queryKey: [...queryKeys.liveRuns(companyId), queryScope, { minRunCount, fetchLimit }],
     queryFn: () => heartbeatsApi.liveRunsForCompany(companyId, { minCount: minRunCount, limit: fetchLimit }),
   });
+  const { data: agents } = useQuery({
+    queryKey: queryKeys.agents.list(companyId),
+    queryFn: () => agentsApi.list(companyId),
+  });
+  const agentIconById = useMemo(
+    () => new Map((agents ?? []).map((agent) => [agent.id, agent.icon] as const)),
+    [agents],
+  );
 
   const runs = liveRuns ?? [];
   const visibleRuns = useMemo(() => runs.slice(0, cardLimit), [cardLimit, runs]);
@@ -141,6 +150,7 @@ export function ActiveAgentsPanel({
               key={run.id}
               companyId={companyId}
               run={run}
+              agentIcon={agentIconById.get(run.agentId) ?? null}
               issue={run.issueId ? issueById.get(run.issueId) : undefined}
               transcript={transcriptByRun.get(run.id) ?? EMPTY_TRANSCRIPT}
               hasOutput={hasOutputForRun(run.id)}
@@ -157,6 +167,7 @@ export function ActiveAgentsPanel({
 const AgentRunCard = memo(function AgentRunCard({
   companyId,
   run,
+  agentIcon,
   issue,
   transcript,
   hasOutput,
@@ -165,6 +176,7 @@ const AgentRunCard = memo(function AgentRunCard({
 }: {
   companyId: string;
   run: LiveRunForIssue;
+  agentIcon?: string | null;
   issue?: Issue;
   transcript: TranscriptEntry[];
   hasOutput: boolean;
@@ -191,7 +203,12 @@ const AgentRunCard = memo(function AgentRunCard({
               ) : (
                 <span className="inline-flex h-3 w-3 rounded-full bg-muted-foreground/40 shrink-0" />
               )}
-              <Identity name={run.agentName} size="sm" className="font-bold text-foreground [&>span:last-child]:!text-xs [&>span:last-child]:!font-bold" />
+              <Identity
+                name={run.agentName}
+                agentIcon={agentIcon}
+                size="default"
+                className="font-bold text-foreground [&>span:last-child]:!text-xs [&>span:last-child]:!font-bold"
+              />
             </div>
             <div className="mt-2.5 flex items-center gap-2 text-xs font-bold text-muted-foreground">
               {isActive ? (
@@ -235,7 +252,8 @@ const AgentRunCard = memo(function AgentRunCard({
               )}
               title={issue?.title ? `${issue?.identifier ?? run.issueId.slice(0, 8)} - ${issue.title}` : issue?.identifier ?? run.issueId.slice(0, 8)}
             >
-              <span className="font-black uppercase tracking-wider text-muted-foreground mr-1.5">{issue?.identifier ?? run.issueId.slice(0, 8)}</span>
+              <span className="font-black uppercase tracking-wider text-muted-foreground">{issue?.identifier ?? run.issueId.slice(0, 8)}</span>
+              <span className="text-muted-foreground"> - </span>
               {issue?.title ? issue.title : ""}
             </Link>
             {issue?.activeRecoveryAction ? (

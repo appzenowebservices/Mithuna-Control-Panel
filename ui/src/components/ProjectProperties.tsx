@@ -3,12 +3,14 @@ import { Link } from "@/lib/router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Project } from "@paperclipai/shared";
 import { StatusBadge } from "./StatusBadge";
+import { AgentAvatar } from "./AgentAvatar";
 import { cn, formatDate } from "../lib/utils";
 import { environmentsApi } from "../api/environments";
 import { goalsApi } from "../api/goals";
 import { instanceSettingsApi } from "../api/instanceSettings";
 import { projectsApi } from "../api/projects";
 import { secretsApi } from "../api/secrets";
+import { agentsApi } from "../api/agents";
 import { teamsApi } from "../api/teams";
 import { useCompany } from "../context/CompanyContext";
 import { queryKeys } from "../lib/queryKeys";
@@ -62,6 +64,7 @@ export type ProjectConfigFieldKey =
   | "description"
   | "status"
   | "team"
+  | "lead"
   | "goals"
   | "env"
   | "execution_workspace_enabled"
@@ -288,6 +291,16 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
     queryFn: () => teamsApi.list(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
+  const { data: agents = [] } = useQuery({
+    queryKey: queryKeys.agents.list(selectedCompanyId!),
+    queryFn: () => agentsApi.list(selectedCompanyId!),
+    enabled: !!selectedCompanyId,
+  });
+  const projectTeam = teams.find((team) => team.id === project.teamId) ?? null;
+  const projectLead = agents.find((agent) => agent.id === project.leadAgentId) ?? null;
+  const leadOptions = project.teamId
+    ? agents.filter((agent) => agent.teamId === project.teamId)
+    : agents;
   const { data: experimentalSettings } = useQuery({
     queryKey: queryKeys.instance.experimentalSettings,
     queryFn: () => instanceSettingsApi.getExperimental(),
@@ -622,10 +635,14 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                         value={project.teamId ?? ""}
                         onChange={(event) => {
                           const teamId = event.target.value || null;
-                          commitField("team", { teamId });
+                          const team = teams.find((entry) => entry.id === teamId) ?? null;
+                          commitField("team", {
+                            teamId,
+                            leadAgentId: team?.leadAgentId ?? null,
+                          });
                         }}
                       >
-                        <option value="">No team</option>
+                        <option value="">Company-wide (no team)</option>
                         {teams.map((team) => (
                           <option key={team.id} value={team.id}>
                             {team.name}
@@ -634,19 +651,39 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                       </select>
                     ) : (
                       <span className="text-sm font-bold text-secondary">
-                        {project.teamId ? teams.find((team) => team.id === project.teamId)?.name ?? "Unknown team" : "No team"}
+                        {projectTeam?.name ?? "Company-wide (no team)"}
                       </span>
                     )}
                   </div>
                 </div>
-                {project.leadAgentId && (
-                  <div className="rounded-2xl border border-secondary/30 bg-secondary/20 p-3 shadow-xs">
-                    <FieldLabel label="Lead" state="idle" />
-                    <span className="mt-1.5 block font-mono text-sm font-bold text-secondary">
-                      {project.leadAgentId.slice(0, 8)}
-                    </span>
+                <div className="rounded-2xl border border-secondary/30 bg-secondary/20 p-3 shadow-xs">
+                  <FieldLabel label="Lead" state={fieldState("lead")} />
+                  <div className="mt-1.5">
+                    {editable ? (
+                      <select
+                        className="h-8 w-full rounded-lg border-2 border-secondary/25 bg-background/50 px-2 text-sm font-bold text-secondary outline-none"
+                        value={project.leadAgentId ?? ""}
+                        onChange={(event) => {
+                          commitField("lead", { leadAgentId: event.target.value || null });
+                        }}
+                      >
+                        <option value="">No lead</option>
+                        {leadOptions.map((agent) => (
+                          <option key={agent.id} value={agent.id}>
+                            {agent.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : projectLead ? (
+                      <span className="inline-flex items-center gap-2 text-sm font-bold text-secondary">
+                        <AgentAvatar name={projectLead.name} icon={projectLead.icon} size="xs" />
+                        {projectLead.name}
+                      </span>
+                    ) : (
+                      <span className="text-sm font-bold text-secondary">No lead</span>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
             </div>
 

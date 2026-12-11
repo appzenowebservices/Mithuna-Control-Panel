@@ -467,7 +467,7 @@ export function PolicyGate() {
             {policies.length === 0 ? (
               <EmptyState
                 icon={ShieldCheck}
-                message="No policies yet. Create one to gate agent dispatch, artifact transitions, or harness promotion."
+                message="No policies yet. Create one to gate goal/issue creation, agent dispatch, artifact transitions, or harness promotion."
               />
             ) : (
               policies.map((policy) => (
@@ -595,7 +595,7 @@ export function PolicyGate() {
                       onChange={(event) =>
                         setForm((current) => ({ ...current, scopeActions: event.target.value }))
                       }
-                      placeholder="agent.dispatch, artifact.transition, harness.promote"
+                      placeholder="goal.create, issue.create, agent.dispatch, artifact.transition, harness.promote"
                     />
                   </div>
                   <div>
@@ -1138,11 +1138,14 @@ export function PolicyGate() {
           <div>
             <h3 className="text-sm font-black text-foreground">What this gate actually does</h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              Policies are evaluated server-side before agent dispatch, artifact transitions, and
-              harness promotion. A block returns 403 and cannot be bypassed by rewriting the prompt.
-              Only owners/admins can edit policies or approve exceptions.
+              Policies are evaluated server-side before goal and issue creation, agent dispatch,
+              artifact transitions, and harness promotion. A block returns 403 and cannot be
+              bypassed by rewriting the prompt. Only owners/admins can edit policies or approve
+              exceptions.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
+              <MetaPill>goal.create</MetaPill>
+              <MetaPill>issue.create</MetaPill>
               <MetaPill>agent.dispatch</MetaPill>
               <MetaPill>artifact.transition</MetaPill>
               <MetaPill>harness.promote</MetaPill>

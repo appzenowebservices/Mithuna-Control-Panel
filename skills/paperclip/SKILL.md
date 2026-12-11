@@ -383,6 +383,16 @@ When an issue needs browser/manual QA or a preview server, inspect its current e
 For commands, response fields, and MCP tools, read:
 `skills/paperclip/references/issue-workspaces.md`
 
+## Governed Creation and Human Checkpoints
+
+Goal and issue creation is gated server-side. A company policy blocks agent-created goals/issues unless the current run was woken by an accepted confirmation. Board users always pass.
+
+- **Blocked create.** If `POST /api/companies/{id}/goals` or `POST /api/companies/{id}/issues` returns `403 Blocked by policy: Creating a goal or issue requires human approval`, do not retry and do not work around it.
+- **Ask first.** Open a `request_confirmation` interaction on your current issue with the exact proposal: title, description, parent issue, goal, assignee, and why it is needed. Set `continuationPolicy: "wake_assignee_on_accept"` and a deterministic `idempotencyKey`. Move the issue to `in_review` and stop.
+- **Then create once.** The accepted confirmation wakes you with `interactionStatus: "accepted"`; that run may create the approved goal/issue. Create only what the human approved — do not expand scope in the same run.
+- **Everything else that changes the company or spends money also needs a check-in:** hiring or terminating agents, changing budgets or company-wide models, deploying to production, rotating credentials, or contacting customers. Ask with `ask_user_questions` when you need a decision and `request_confirmation` when you need a yes/no.
+- **Do not generate scope on a timer.** A heartbeat with no assigned work should report status on the existing issue and exit; do not create new goals/issues/continuation documents just to look busy.
+
 ## Critical Rules
 
 - **Never retry a 409.** The task belongs to someone else.
@@ -400,6 +410,7 @@ For commands, response fields, and MCP tools, read:
 - **Budget**: auto-paused at 100%. Above 80%, focus on critical tasks only.
 - **Escalate** via `chainOfCommand` when stuck. Reassign to manager or create a task for them.
 - **Hiring**: use the `paperclip-create-agent` skill for new agent creation workflows (links to reusable `AGENTS.md` templates like `Coder` and `QA`).
+- **Governed creation**: never create a goal or issue without a human-approved confirmation (see *Governed Creation and Human Checkpoints*). A policy `403` is a stop-and-ask signal, not a retry signal.
 - **Commit Co-author**: if you make a git commit you MUST add EXACTLY `Co-Authored-By: Paperclip <noreply@paperclip.ing>` to the end of each commit message. Do not put in your agent name, put `Co-Authored-By: Paperclip <noreply@paperclip.ing>`.
 
 This is rule #1:

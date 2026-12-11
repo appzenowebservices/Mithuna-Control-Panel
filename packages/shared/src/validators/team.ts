@@ -15,6 +15,8 @@ export const createTeamSchema = z.object({
   leadAgentId: z.string().uuid().optional().nullable(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().nullable(),
   metadata: z.record(z.unknown()).optional(),
+  /** Also create the team's first project in the same request. */
+  createProject: z.boolean().optional(),
 });
 
 export const updateTeamSchema = z.object({

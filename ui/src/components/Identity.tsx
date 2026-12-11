@@ -1,15 +1,25 @@
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AgentAvatar, type AgentAvatarSize } from "./AgentAvatar";
 
 type IdentitySize = "xs" | "sm" | "default" | "lg";
 
 export interface IdentityProps {
   name: string;
   avatarUrl?: string | null;
+  /** When defined, render the agent badge (photo/icon) instead of initials. */
+  agentIcon?: string | null;
   initials?: string;
   size?: IdentitySize;
   className?: string;
 }
+
+const agentAvatarSize: Record<IdentitySize, AgentAvatarSize> = {
+  xs: "xs",
+  sm: "sm",
+  default: "md",
+  lg: "lg",
+};
 
 export function deriveInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -24,15 +34,27 @@ const textSize: Record<IdentitySize, string> = {
   lg: "text-sm",
 };
 
-export function Identity({ name, avatarUrl, initials, size = "default", className }: IdentityProps) {
+export function Identity({
+  name,
+  avatarUrl,
+  agentIcon,
+  initials,
+  size = "default",
+  className,
+}: IdentityProps) {
   const displayInitials = initials ?? deriveInitials(name);
+  const isAgent = agentIcon !== undefined;
 
   return (
     <span className={cn("inline-flex gap-1.5 items-center", size === "xs" && "gap-1", size === "lg" && "gap-2", className)}>
-      <Avatar size={size}>
-        {avatarUrl && <AvatarImage src={avatarUrl} alt={name} />}
-        <AvatarFallback>{displayInitials}</AvatarFallback>
-      </Avatar>
+      {isAgent ? (
+        <AgentAvatar name={name} icon={agentIcon} size={agentAvatarSize[size]} />
+      ) : (
+        <Avatar size={size}>
+          {avatarUrl && <AvatarImage src={avatarUrl} alt={name} />}
+          <AvatarFallback>{displayInitials}</AvatarFallback>
+        </Avatar>
+      )}
       <span className={cn("truncate", textSize[size])}>{name}</span>
     </span>
   );

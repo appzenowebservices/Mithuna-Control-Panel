@@ -109,6 +109,7 @@ import { Identity } from "./Identity";
 import { InlineEntitySelector, type InlineEntityOption } from "./InlineEntitySelector";
 import { IssueThreadInteractionCard } from "./IssueThreadInteractionCard";
 import { AgentIcon } from "./AgentIconPicker";
+import { AgentAvatar } from "./AgentAvatar";
 import {
   AssigneeChip,
   ComposerHandoffPreviewRow,
@@ -1647,13 +1648,7 @@ function IssueChatAssistantMessage({
     kind === "comment" && !!commentId && !isRunning && (hasCommentText || deleted);
 
   const agentAvatar = (
-    <Avatar size="sm" className="shrink-0">
-      {agentIcon ? (
-        <AvatarFallback><AgentIcon icon={agentIcon} className="h-3.5 w-3.5" /></AvatarFallback>
-      ) : (
-        <AvatarFallback>{initialsForName(authorName)}</AvatarFallback>
-      )}
-    </Avatar>
+    <AgentAvatar name={authorName} icon={agentIcon} size="md" />
   );
 
   const messageActionBar = (
@@ -1766,17 +1761,9 @@ function IssueChatAssistantMessage({
       <div id={anchorId}>
         <div className="group flex flex-col items-start py-1.5">
           {/* Icon + name together in a header ABOVE the bubble (PAP-95 rev 7). */}
-          <div className="mb-1 flex items-center gap-1.5 px-1">
-            <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
-              {agentIcon ? (
-                <AgentIcon icon={agentIcon} className="h-4 w-4" />
-              ) : (
-                <Avatar size="sm" className="size-5">
-                  <AvatarFallback className="text-[10px]">{initialsForName(authorName)}</AvatarFallback>
-                </Avatar>
-              )}
-            </span>
-            <span className="text-sm font-medium text-foreground">{authorName}</span>
+          <div className="mb-1 flex items-center gap-2 px-1">
+            <AgentAvatar name={authorName} icon={agentIcon} size="sm" />
+            <span className="text-sm font-bold text-foreground">{authorName}</span>
             <SourceTrustBadge sourceTrust={sourceTrust} artifactLabel="comment" />
             {followUpRequested ? (
               <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">

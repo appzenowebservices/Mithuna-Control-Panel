@@ -77,6 +77,18 @@ const body = `<!doctype html>
               </td>
             </tr>
             <tr>
+              <td style="padding:12px 32px 0 32px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fffdf8;border:1px solid #e4dccb;border-radius:12px;">
+                  <tr>
+                    <td style="padding:14px 18px;">
+                      <div style="font-size:10px;font-weight:800;letter-spacing:0.16em;text-transform:uppercase;color:#6b6357;">Assignment</div>
+                      <div style="margin-top:4px;font-size:13px;line-height:1.6;font-weight:600;color:#2e2a24;">{{ .Tx.Data.assignment }}</div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
               <td align="center" style="padding:28px 32px 8px 32px;">
                 <a href="{{ .Tx.Data.login_url }}" style="display:inline-block;background:#b5451f;color:#fffdf8;text-decoration:none;font-size:15px;font-weight:700;padding:13px 28px;border-radius:10px;">
                   Open your workspace

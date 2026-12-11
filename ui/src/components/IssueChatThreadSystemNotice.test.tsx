@@ -37,7 +37,7 @@ vi.mock("@/components/ui/tooltip", () => ({
   TooltipContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
-vi.mock("./AgentIconPicker", () => ({ AgentIcon: () => null }));
+vi.mock("./AgentIconPicker", () => ({ AgentIcon: () => null, isAgentImageIcon: () => false }));
 vi.mock("./StatusBadge", () => ({ StatusBadge: ({ status }: { status: string }) => <span>{status}</span> }));
 vi.mock("./IssueLinkQuicklook", () => ({
   IssueLinkQuicklook: ({

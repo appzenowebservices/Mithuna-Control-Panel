@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useLayoutEffect,
   useState,
   useRef,
   useCallback,
@@ -16,24 +15,21 @@ import { goalsApi } from "../api/goals";
 import { queryKeys } from "../lib/queryKeys";
 import { MarkdownBody } from "../components/MarkdownBody";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { Activity, ArrowDown, History, MessageSquare, MessageSquarePlus, X } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Activity, ArrowDown, MessageSquarePlus } from "lucide-react";
 import { ActivityFeed } from "../components/ActivityFeed";
-import { ChatComposer, type ChatComposerHandle } from "../components/ChatComposer";
 import {
-  AgentBubbleActionRow,
-  agentBubbleDateLabel,
-} from "../components/AgentBubbleActionRow";
+  BoardChatApprovalNotice,
+  BoardChatMessageBody,
+  type ChatIssue,
+} from "../components/BoardChatMessage";
+import { ChatComposer, type ChatComposerHandle } from "../components/ChatComposer";
+import { AgentBubbleActionRow } from "../components/AgentBubbleActionRow";
 import { AgentIcon } from "../components/AgentIconPicker";
-import { cn, formatDateTime } from "../lib/utils";
+import { AgentAvatar } from "../components/AgentAvatar";
+import { cn } from "../lib/utils";
 import type { FeedbackVoteValue } from "@paperclipai/shared";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { IconChip, MetaPill } from "../components/design-system";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 /**
  * Board Concierge Chat — a chat interface powered by the board-member skill.
@@ -41,27 +37,44 @@ import { IconChip, MetaPill } from "../components/design-system";
  * skill as system prompt. The user manages their Paperclip company through
  * natural conversation.
  */
-/** Hit zone to the right of the 1px line (line sits on chat pane’s right edge). */
-const SPLIT_DIVIDER_PX = 12;
-const SPLIT_MIN_PANE_PX = 280;
-/** Chat pane share of width below the divider (agent feed gets the rest). */
-const DEFAULT_CHAT_FRACTION = 2 / 3;
-
-
 /** Wrapped markdown in bubbles; pre/table scroll horizontally when needed. */
 const BOARD_CHAT_MARKDOWN_CLASS =
   "max-w-full overflow-visible [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto";
 
 const boardChatBubbleShell =
-  "min-w-0 max-w-[85%] break-words px-3 py-2 text-sm overflow-x-auto overflow-y-visible";
+  "min-w-0 max-w-[85%] break-words px-3.5 py-2 text-sm overflow-visible";
 
-/** Agent bubbles — bold glass treatment (Design-Guide §2 glass card recipe). */
+/** Agent bubbles - quiet Telegram-style neutral surface. */
 const boardChatAgentBubble =
-  "border-2 border-border/80 bg-card/80 text-foreground shadow-md backdrop-blur-sm [border-radius:14px_14px_14px_4px]";
+  "rounded-2xl rounded-bl-md border border-border/80 bg-card font-medium text-foreground shadow-md";
 
-/** User bubbles — navy fill with cream ink (Design-Guide palette). */
+/** User bubbles - the same navy/cream voice, right-aligned. */
 const boardChatUserBubble =
-  "border-2 border-secondary bg-secondary text-primary shadow-md [border-radius:14px_14px_4px_14px]";
+  "rounded-2xl rounded-br-md bg-primary font-semibold text-primary-foreground shadow-md";
+
+/** Telegram-like clock label inside a bubble. */
+function chatTimeLabel(value: Date | string | undefined): string {
+  if (!value) return "";
+  return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Telegram-like centered date divider ("Today", "Yesterday", "Mar 4"). */
+function chatDateLabel(value: Date | string | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  const today = new Date();
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dayMs = 24 * 60 * 60 * 1000;
+  if (startOf(date) === startOf(today)) return "Today";
+  if (startOf(date) === startOf(today) - dayMs) return "Yesterday";
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function chatDateKey(value: Date | string | undefined): string {
+  if (!value) return "";
+  const d = new Date(value);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
 
 /** First-letter(s) fallback for an agent with no icon. */
 function agentInitials(name: string): string {
@@ -75,17 +88,9 @@ function agentInitials(name: string): string {
  */
 function AgentBubbleHeader({ name, icon }: { name: string; icon: string | null }) {
   return (
-    <div className="mb-1 flex items-center gap-1.5 pl-1">
-      <Avatar size="sm" className="shrink-0">
-        <AvatarFallback>
-          {icon ? (
-            <AgentIcon icon={icon} className="h-3.5 w-3.5" />
-          ) : (
-            agentInitials(name)
-          )}
-        </AvatarFallback>
-      </Avatar>
-      <span className="text-sm font-black tracking-tight text-foreground">{name}</span>
+    <div className="mb-1 flex items-center gap-2 pl-1">
+      <AgentAvatar name={name} icon={icon} size="md" presence />
+      <span className="text-[13px] font-bold tracking-tight text-foreground">{name}</span>
     </div>
   );
 }
@@ -118,78 +123,6 @@ export function BoardChat() {
   useEffect(() => {
     setBreadcrumbs([{ label: "Conference Room" }]);
   }, [setBreadcrumbs]);
-
-  const splitContainerRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(0);
-  const [chatPaneFraction, setChatPaneFraction] = useState(DEFAULT_CHAT_FRACTION);
-  const splitDragging = useRef(false);
-
-
-  useLayoutEffect(() => {
-    const el = splitContainerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      setContainerWidth(el.clientWidth);
-    });
-    ro.observe(el);
-    setContainerWidth(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
-
-  const innerWidth = Math.max(0, containerWidth - SPLIT_DIVIDER_PX);
-  const splitLowerPx = SPLIT_MIN_PANE_PX;
-  const splitUpperPx = innerWidth - SPLIT_MIN_PANE_PX;
-  const minChatFraction =
-    innerWidth > 0 ? Math.min(1, SPLIT_MIN_PANE_PX / innerWidth) : 0;
-  const maxChatFraction =
-    innerWidth > 0 ? Math.max(0, 1 - SPLIT_MIN_PANE_PX / innerWidth) : 1;
-  const leftPaneWidth =
-    innerWidth > 0
-      ? splitUpperPx < splitLowerPx
-        ? Math.max(0, Math.round(innerWidth / 2))
-        : Math.round(
-            innerWidth *
-              Math.min(
-                maxChatFraction,
-                Math.max(minChatFraction, chatPaneFraction),
-              ),
-          )
-      : 0;
-
-  const handleSplitDragStart = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      splitDragging.current = true;
-      const startX = e.clientX;
-      const startWidth = leftPaneWidth;
-
-      const onMouseMove = (ev: MouseEvent) => {
-        if (!splitDragging.current) return;
-        const containerW = splitContainerRef.current?.clientWidth ?? containerWidth;
-        const inner = containerW - SPLIT_DIVIDER_PX;
-        const lower = SPLIT_MIN_PANE_PX;
-        const upper = inner - SPLIT_MIN_PANE_PX;
-        const next = startWidth + ev.clientX - startX;
-        if (inner <= 0) return;
-        if (upper < lower) {
-          setChatPaneFraction(0.5);
-        } else {
-          const clamped = Math.min(upper, Math.max(lower, next));
-          setChatPaneFraction(clamped / inner);
-        }
-      };
-
-      const onMouseUp = () => {
-        splitDragging.current = false;
-        document.removeEventListener("mousemove", onMouseMove);
-        document.removeEventListener("mouseup", onMouseUp);
-      };
-
-      document.addEventListener("mousemove", onMouseMove);
-      document.addEventListener("mouseup", onMouseUp);
-    },
-    [containerWidth, leftPaneWidth],
-  );
 
   const [input, setInput] = useState("");
   /** Guards the draft-persistence effect so it doesn't overwrite a saved
@@ -320,7 +253,10 @@ export function BoardChat() {
       return;
     }
     const boardIssue = issues.find(
-      (i) => i.title === "Board Operations" && i.status !== "done" && i.status !== "cancelled",
+      (i) =>
+        i.title.startsWith("Board Operations") &&
+        i.status !== "done" &&
+        i.status !== "cancelled",
     );
     setBoardIssueId(boardIssue?.id ?? null);
   }, [issues]);
@@ -342,6 +278,9 @@ export function BoardChat() {
     () => new Map((agents ?? []).map((a) => [a.id, a] as const)),
     [agents],
   );
+
+  // Company issues power the inline issue-link cards in chat messages.
+  const chatIssues = useMemo(() => (issues ?? []) as ChatIssue[], [issues]);
 
   // Feedback votes for the board issue power the 👍/👎 affordance — the same
   // store the task thread reads (PAP-105 shares the action row).
@@ -663,6 +602,15 @@ export function BoardChat() {
   // guard caused "Rendered more hooks than during the previous render" and a
   // blank page once a company was selected.
   const [mobileFeedOpen, setMobileFeedOpen] = useState(false);
+  const [expandedMessages, setExpandedMessages] = useState<Set<string>>(new Set());
+  const toggleMessageExpanded = useCallback((id: string) => {
+    setExpandedMessages((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   if (!selectedCompanyId) {
     return (
@@ -678,83 +626,57 @@ export function BoardChat() {
   }
 
   return (
-    <div className="flex h-[calc(100%+3rem)] flex-col -m-6">
-      <div
-        ref={splitContainerRef}
-        className="flex min-h-0 min-w-0 flex-1 flex-row"
-      >
-        {/* Left: chat (self-contained pane) — full width on mobile, 2/3 default on desktop */}
-        <div
-          className={cn(
-            "relative flex min-h-0 min-w-0 shrink-0 flex-col bg-background",
-            "w-full md:w-auto",
-            innerWidth <= 0 && "md:w-2/3",
-          )}
-          style={innerWidth > 0 && containerWidth >= 2 * SPLIT_MIN_PANE_PX + SPLIT_DIVIDER_PX ? { width: leftPaneWidth } : undefined}
-        >
-          <div className="relative flex shrink-0 items-center justify-between gap-3 px-4 py-3">
-            <div
-              className="pointer-events-none absolute bottom-0 left-0 right-0 h-px bg-border/60"
-              aria-hidden
+    <div className="flex h-[calc(100dvh-8rem)] flex-col overflow-hidden bg-background -mx-4 -mt-4 -mb-20 md:-m-6 md:h-[calc(100%+3rem)]">
+      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
+        {/* Telegram-style room header: avatar, name, presence, actions. */}
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border/60 px-4">
+          <Avatar className="h-9 w-9 shrink-0">
+            <AvatarImage
+              src={selectedCompany?.logoUrl ?? undefined}
+              alt={selectedCompany?.name ?? "Company"}
             />
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <IconChip icon={MessageSquare} size="md" className="shrink-0 bg-secondary/20 text-secondary border-secondary/30" />
-              <div className="min-w-0">
-                <div className="flex min-w-0 items-center gap-2">
-                  <h3 className="truncate text-base font-black tracking-tight text-foreground">
-                    {ceoAgent?.name ?? "Conference Room"}
-                  </h3>
-                  {ceoAgent ? (
-                    <MetaPill className="hidden shrink-0 sm:inline-flex">
-                      {ceoAgent.role === "ceo" ? "CEO" : "Agent"}
-                    </MetaPill>
-                  ) : null}
-                </div>
-                <p className="truncate text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                  {selectedCompany?.name ?? "Your company"}
-                </p>
-              </div>
+            <AvatarFallback>
+              {ceoAgent?.icon ? (
+                <AgentIcon icon={ceoAgent.icon} className="h-4 w-4" />
+              ) : (
+                agentInitials(ceoAgent?.name ?? "Conference Room")
+              )}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="truncate text-[15px] font-bold tracking-tight text-foreground">
+                {ceoAgent?.name ?? "Conference Room"}
+              </h3>
+              <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                online
+              </span>
             </div>
-            <div className="flex shrink-0 items-center gap-0.5">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                    aria-label="chat history"
-                  >
-                    <History className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">chat history</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                    aria-label="new chat"
-                  >
-                    <MessageSquarePlus className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">new chat</TooltipContent>
-              </Tooltip>
-            </div>
+            <p className="truncate text-[11px] font-medium text-muted-foreground">
+              {selectedCompany?.name ?? "Your company"}
+            </p>
           </div>
-          {/* Messages — scroll viewport flush right so the scrollbar sits on the pane/divider edge */}
-          <div className="relative min-h-0 min-w-0 flex-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            aria-label="Agent feed"
+            title="Agent feed"
+            onClick={() => setMobileFeedOpen(true)}
+          >
+            <Activity className="h-4 w-4" />
+          </Button>
+        </header>
+
+        {/* Messages */}
+        <div className="relative min-h-0 flex-1">
           <div
             ref={scrollContainerRef}
-            className="scrollbar-auto-hide absolute inset-0 overflow-y-auto overflow-x-hidden"
+            className="board-chat-wallpaper scrollbar-auto-hide h-full overflow-y-auto overflow-x-hidden overscroll-contain"
           >
-            {/* pb clears the floating glass dock (PAP-131) so the last bubble can
-                 scroll fully above the composer. */}
-            <div className="flex flex-col gap-4 px-6 pt-3 pb-32">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-1.5 px-4 py-5">
               {/* Typing bubble — shown unconditionally until the reveal
                    timer fires, so the animation is guaranteed to be
                    visible even while agent/goal data is still loading. */}
@@ -767,8 +689,8 @@ export function BoardChat() {
                   ? ` — your mission is "${missionText}".`
                   : ".";
                 const welcomeBody =
-                  `Welcome to **${companyName}**! I'm ${ceoName}, your team lead. I've read through what you shared in the wizard${missionLine}\n\n` +
-                  `Here are a few things I can help you put on paper right now. Pick one below and I'll draft it for you using everything you told us.`;
+                  `Welcome to **${companyName}** — I'm ${ceoName}.${missionLine}\n\n` +
+                  `Ask me anything, or pick a starter below.`;
 
                 const userHasReplied = sortedComments.some(
                   (c) => !c.authorAgentId && c.authorUserId !== "board-concierge",
@@ -807,7 +729,7 @@ export function BoardChat() {
                       </div>
                     </div>
                     {!userHasReplied && chipsRevealed && (
-                      <div className="flex flex-wrap gap-2 pl-1">
+                      <div className="flex flex-wrap gap-2 pl-1 pt-1">
                         {chips.map((chip) => (
                           <button
                             key={chip.label}
@@ -816,7 +738,7 @@ export function BoardChat() {
                               setInput(chip.prompt);
                               composerRef.current?.focus();
                             }}
-                            className="rounded-xl border-2 border-border/70 bg-card/80 px-3 py-1.5 text-xs font-black text-foreground/80 shadow-md backdrop-blur-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:text-foreground hover:shadow-lg"
+                            className="rounded-full border-2 border-border/70 bg-background px-3 py-1.5 text-xs font-semibold text-foreground/85 shadow-sm transition-colors hover:border-primary/40 hover:bg-accent/50"
                           >
                             {chip.label}
                           </button>
@@ -827,59 +749,108 @@ export function BoardChat() {
                 );
               })()}
 
-              {sortedComments.map((comment) => {
+              {sortedComments.map((comment, index) => {
                 const isUser = !comment.authorAgentId && comment.authorUserId !== "board-concierge";
-                if (isUser) {
-                  return (
-                    <div key={comment.id} className="flex justify-end">
-                      <div
-                        className={cn(
-                          boardChatBubbleShell,
-                          boardChatUserBubble,
-                        )}
-                      >
-                        {comment.body ?? ""}
-                      </div>
-                    </div>
-                  );
-                }
-                // Agent bubble — name/icon header above + action row below so
-                // the room speaks the same bubble language as the task thread.
+                const previous = index > 0 ? sortedComments[index - 1] : null;
+                const showDate =
+                  !previous ||
+                  chatDateKey(previous.createdAt) !== chatDateKey(comment.createdAt);
+                const authorKey =
+                  comment.authorAgentId ?? comment.authorUserId ?? "assistant";
+                const previousAuthorKey = previous
+                  ? previous.authorAgentId ?? previous.authorUserId ?? "assistant"
+                  : null;
+                const gapMs = previous
+                  ? new Date(comment.createdAt).getTime() -
+                    new Date(previous.createdAt).getTime()
+                  : Number.POSITIVE_INFINITY;
+                const showHeader =
+                  !isUser && (previousAuthorKey !== authorKey || gapMs > 5 * 60 * 1000);
+
                 const agent = comment.authorAgentId
                   ? agentMap.get(comment.authorAgentId) ?? null
                   : ceoAgent ?? null;
                 const agentName = agent?.name ?? "Assistant";
                 const agentIconValue = agent?.icon ?? null;
+                const isSystemNotice =
+                  comment.presentation?.kind === "system_notice" ||
+                  (comment.authorUserId === "board-concierge" &&
+                    (comment.body ?? "").startsWith("**Approval needed"));
+
                 return (
-                  <div key={comment.id} className="flex flex-col items-start">
-                    <AgentBubbleHeader name={agentName} icon={agentIconValue} />
-                    <div
-                      className={cn(
-                        boardChatBubbleShell,
-                        boardChatAgentBubble,
-                      )}
-                    >
-                      <MarkdownBody className={BOARD_CHAT_MARKDOWN_CLASS}>
-                        {comment.body ?? ""}
-                      </MarkdownBody>
-                    </div>
-                    <AgentBubbleActionRow
-                      copyText={comment.body ?? ""}
-                      dateLabel={agentBubbleDateLabel(comment.createdAt)}
-                      dateTitle={formatDateTime(comment.createdAt)}
-                      anchorHref={`#comment-${comment.id}`}
-                      feedback={
-                        boardIssueId
-                          ? {
-                              activeVote: voteByComment.get(comment.id) ?? null,
-                              sharingPreference: "prompt",
-                              termsUrl: null,
-                              onVote: (vote, options) =>
-                                handleCommentVote(comment.id, vote, options),
-                            }
-                          : null
-                      }
-                    />
+                  <div key={comment.id}>
+                    {showDate ? (
+                      <div className="my-3 flex justify-center">
+                        <span className="rounded-full bg-muted px-2.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                          {chatDateLabel(comment.createdAt)}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {isUser ? (
+                      <div className="flex justify-end">
+                        <div className={cn(boardChatBubbleShell, boardChatUserBubble)}>
+                          {comment.body ?? ""}
+                          <div className="mt-1 text-right text-[10px] font-medium text-primary-foreground/70">
+                            {chatTimeLabel(comment.createdAt)}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className={cn(
+                          "group flex flex-col items-start",
+                          showHeader ? "mt-3" : "mt-0.5",
+                        )}
+                      >
+                        {showHeader ? (
+                          <AgentBubbleHeader name={agentName} icon={agentIconValue} />
+                        ) : null}
+                        {isSystemNotice ? (
+                          <>
+                            <BoardChatApprovalNotice
+                              body={comment.body ?? ""}
+                              metadata={comment.metadata ?? null}
+                              issues={chatIssues}
+                            />
+                            <div className="mt-1 pl-1 text-[10px] font-medium text-muted-foreground">
+                              {chatTimeLabel(comment.createdAt)}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className={cn(boardChatBubbleShell, boardChatAgentBubble)}>
+                              <BoardChatMessageBody
+                                body={comment.body ?? ""}
+                                issues={chatIssues}
+                                markdownClassName={BOARD_CHAT_MARKDOWN_CLASS}
+                                expanded={expandedMessages.has(comment.id)}
+                                onToggle={() => toggleMessageExpanded(comment.id)}
+                              />
+                              <div className="mt-1 text-right text-[10px] font-medium text-muted-foreground">
+                                {chatTimeLabel(comment.createdAt)}
+                              </div>
+                            </div>
+                            <div className="opacity-100 transition-opacity duration-150 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover:opacity-100">
+                              <AgentBubbleActionRow
+                                copyText={comment.body ?? ""}
+                                feedback={
+                                  boardIssueId
+                                    ? {
+                                        activeVote: voteByComment.get(comment.id) ?? null,
+                                        sharingPreference: "prompt",
+                                        termsUrl: null,
+                                        onVote: (vote, options) =>
+                                          handleCommentVote(comment.id, vote, options),
+                                      }
+                                    : null
+                                }
+                              />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -887,13 +858,9 @@ export function BoardChat() {
               {/* Optimistic user message — shows instantly before server persists */}
               {optimisticMessage && (
                 <div className="flex justify-end">
-                  <div
-                    className={cn(
-                      boardChatBubbleShell,
-                      "bg-blue-600 text-white [border-radius:14px_14px_4px_14px]",
-                    )}
-                  >
+                  <div className={cn(boardChatBubbleShell, boardChatUserBubble)}>
                     {optimisticMessage}
+                    <div className="mt-1 text-right text-[10px] font-medium text-primary-foreground/70">now</div>
                   </div>
                 </div>
               )}
@@ -904,45 +871,30 @@ export function BoardChat() {
                   {ceoAgent && (
                     <AgentBubbleHeader name={ceoAgent.name} icon={ceoAgent.icon} />
                   )}
-                  <div
-                    className={cn(
-                      boardChatBubbleShell,
-                      boardChatAgentBubble,
-                    )}
-                  >
+                  <div className={cn(boardChatBubbleShell, boardChatAgentBubble)}>
                     <MarkdownBody className={BOARD_CHAT_MARKDOWN_CLASS}>{streamingText}</MarkdownBody>
                   </div>
                 </div>
               )}
 
-              {/* Typing bubble — sits above the status line while the agent
-                   is preparing a reply but no text has streamed yet. Shows
-                   alongside the user's optimistic bubble to make the
-                   turn-taking feel alive. */}
               {sending && !streamingText && <TypingBubble />}
 
-              {/* Status bar — always visible while sending, independent from the chat bubble */}
               {sending && (
-              <div className="flex items-center gap-2 pl-1 text-[11px] font-black uppercase tracking-widest text-muted-foreground">
-                <img src="/paperclip-thinking.svg" alt="" className="inline-block shrink-0" style={{ width: 14, height: 14 }} />
-                <span>{statusText || "Thinking..."}</span>
-                {elapsedSec > 0 && (
-                  <span className="tabular-nums opacity-60">{elapsedSec.toFixed(1)}s</span>
-                )}
-              </div>
+                <div className="flex items-center gap-2 pl-1 text-[11px] text-muted-foreground">
+                  <img src="/paperclip-thinking.svg" alt="" className="inline-block shrink-0" style={{ width: 14, height: 14 }} />
+                  <span>{statusText || "Thinking..."}</span>
+                  {elapsedSec > 0 && (
+                    <span className="tabular-nums opacity-60">{elapsedSec.toFixed(1)}s</span>
+                  )}
+                </div>
               )}
 
-              {/* Error notice — surfaced when the stream endpoint fails so
-                  the message doesn't silently sit with no response. */}
               {errorText && !sending && (
-                <div
-                  role="alert"
-                  className="flex justify-start"
-                >
+                <div role="alert" className="flex justify-start">
                   <div
                     className={cn(
                       boardChatBubbleShell,
-                      "border-2 border-destructive/30 bg-destructive/10 text-destructive shadow-sm [border-radius:14px_14px_14px_4px]",
+                      "rounded-2xl rounded-bl-md border border-destructive/40 bg-destructive/10 font-medium text-destructive shadow-md",
                     )}
                   >
                     {errorText}
@@ -953,88 +905,47 @@ export function BoardChat() {
               <div ref={messagesEndRef} />
             </div>
           </div>
-          </div>
 
-          {/* Jump-to-latest — shows when user is scrolled away and new content has arrived */}
           {hasNewBelow && (
             <button
               type="button"
               onClick={() => scrollToLatest("smooth")}
               aria-label="Jump to latest messages"
-              className="absolute bottom-24 left-1/2 z-20 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border-2 border-border/80 bg-card/80 text-foreground shadow-xl backdrop-blur-md transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-2xl"
+              className="absolute bottom-4 left-1/2 z-20 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-border bg-card text-foreground shadow-md transition-colors hover:bg-accent"
             >
               <ArrowDown className="h-4 w-4" />
             </button>
           )}
+        </div>
 
-          {/* Input — shared ChatComposer (PAP-95a), adopted bare: textarea + send.
-               No mode chip (the room has no task lifecycle). Multiline like task
-               comments (PAP-116): text soft-wraps and the box auto-grows instead of
-               clipping / showing a horizontal scrollbar. Sends on plain Enter today
-               (Shift+Enter for a newline); flipping to ⌘/Ctrl+Enter is pending board
-               confirmation.
-
-               PAP-131 (PAP-128 A): the dock floats over the message stream so text
-               scrolls behind the translucent glass box. The old hard black gradient
-               mask is gone — the dock carries the task-style soft top fade instead
-               (mirrors IssueChatThread's composer dock). pointer-events pass through
-               the fade so the scrollbar stays usable; the composer re-enables them. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-background via-background/95 to-background/0 px-6 pt-6 pb-5">
+        {/* Composer - fixed bottom bar, no floating glass overlay. */}
+        <div className="shrink-0 border-t border-border/60 bg-background px-4 py-3">
+          <div className="mx-auto w-full max-w-3xl">
             <ChatComposer
               ref={composerRef}
               value={input}
               onChange={setInput}
               onSubmit={handleSend}
-              placeholder="Ask anything about your company..."
+              placeholder="Message the conference room..."
               submitKey="enter"
-              surface="translucent"
+              surface="card"
               submitting={sending}
               disabled={sending}
               sendLabel="Send message"
-              className="pointer-events-auto rounded-2xl border-2 border-border/80 bg-card/80 shadow-xl backdrop-blur-md focus-within:border-primary/40"
+              sendButtonClassName="h-9 w-9 rounded-full shadow-sm"
+              textareaClassName="font-medium"
+              className="rounded-2xl border-2 border-border/80 bg-card shadow-md focus-within:border-primary/50"
             />
           </div>
         </div>
+      </div>
 
-        {/* Resize handle — hidden on mobile */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize board chat and agent feed"
-          className="group relative hidden w-3 shrink-0 cursor-col-resize bg-background md:flex"
-          onMouseDown={handleSplitDragStart}
-        >
-          <div
-            className="pointer-events-none absolute top-0 bottom-0 left-0 w-px bg-border transition-colors group-hover:bg-foreground/20"
-            aria-hidden
-          />
-        </div>
-
-        {/* Right: Agent Feed — hidden on mobile */}
-        <div className="hidden md:flex md:min-h-0 md:min-w-0 md:flex-1">
+      <Sheet open={mobileFeedOpen} onOpenChange={setMobileFeedOpen}>
+        <SheetContent side="right" className="w-full p-0 sm:max-w-md">
           <ActivityFeed />
-        </div>
-      </div>
-
-      {/* Mobile: floating feed toggle + sheet drawer */}
-      <div className="md:hidden">
-        <Sheet open={mobileFeedOpen} onOpenChange={setMobileFeedOpen}>
-          <SheetTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="secondary"
-              className="fixed bottom-20 right-4 z-20 h-11 w-11 rounded-full border-2 border-primary/40 bg-secondary text-primary shadow-xl backdrop-blur-md"
-              aria-label="Open agent feed"
-            >
-              <Activity className="h-4 w-4" />
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="bottom" className="h-[70vh] p-0 rounded-t-3xl">
-            <ActivityFeed />
-          </SheetContent>
-        </Sheet>
-      </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
+

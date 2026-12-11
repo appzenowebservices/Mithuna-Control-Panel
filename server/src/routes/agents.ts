@@ -74,6 +74,7 @@ import {
   recordGovernedCreation,
 } from "../services/index.js";
 import { conflict, forbidden, notFound, unprocessable } from "../errors.js";
+import { getBoardResourceScope, scopeAllowsAgent } from "../services/resource-scope.js";
 import { assertBoard, assertCompanyAccess, assertInstanceAdmin, getActorInfo } from "./authz.js";
 import {
   assertNoAgentHostWorkspaceCommandMutation,
@@ -1585,9 +1586,22 @@ export function agentRoutes(
     };
   }
 
-  router.param("id", async (req, _res, next, rawId) => {
+  router.param("id", async (req, res, next, rawId) => {
     try {
       req.params.id = await normalizeAgentReference(req, String(rawId));
+      if (req.actor.type === "board" && req.actor.source === "session") {
+        const agent = await svc.getById(req.params.id as string);
+        if (agent?.companyId) {
+          const scope = await getBoardResourceScope(db, req, agent.companyId);
+          if (scope.scoped && !scopeAllowsAgent(scope, agent.id)) {
+            res.status(403).json({
+              error:
+                "Agent is outside your assigned agents. Ask a company admin to assign this agent to you.",
+            });
+            return;
+          }
+        }
+      }
       next();
     } catch (err) {
       next(err);
@@ -2881,6 +2895,57 @@ export function agentRoutes(
     res.json(result.bundle);
   });
 
+  router.get("/agents/:id/soul", async (req, res) => {
+    const id = req.params.id as string;
+    const agent = await svc.getById(id);
+    if (!agent) {
+      res.status(404).json({ error: "Agent not found" });
+      return;
+    }
+    assertCompanyAccess(req, agent.companyId);
+    if (!(await assertAgentReadAllowed(req, res, agent))) return;
+
+    let soulTemplate: string | null = null;
+    let soulFile: string | null = null;
+    for (const filePath of ["SOUL.template.md", "SOUL.md"]) {
+      try {
+        const file = await instructions.readFile(agent, filePath);
+        if (file?.content?.trim()) {
+          soulTemplate = file.content;
+          soulFile = filePath;
+          break;
+        }
+      } catch {
+        // try the next soul file
+      }
+    }
+
+    const rawVectors =
+      agent.natalChartRaw &&
+      typeof agent.natalChartRaw === "object" &&
+      ("aggregate" in agent.natalChartRaw || "dominantAxes" in agent.natalChartRaw)
+        ? agent.natalChartRaw
+        : null;
+    const astrologyVectors =
+      rawVectors ??
+      (agent.natalChartVectors && Object.keys(agent.natalChartVectors).length > 0
+        ? { aggregate: agent.natalChartVectors }
+        : null);
+
+    res.json({
+      agentId: agent.id,
+      agentName: agent.name,
+      hasSoul: Boolean(soulTemplate),
+      soulFile,
+      soulTemplate,
+      natalSource: typeof agent.metadata?.natalSource === "string" ? agent.metadata.natalSource : "self",
+      natalSourceUserId:
+        typeof agent.metadata?.natalSourceUserId === "string" ? agent.metadata.natalSourceUserId : null,
+      astrologyVectors,
+      memoryBankId: `${agent.companyId}:${agent.id}`,
+    });
+  });
+
   router.post("/agents/:id/persona", async (req, res) => {
     const id = req.params.id as string;
     const existing = await svc.getById(id);
@@ -2895,6 +2960,33 @@ export function agentRoutes(
     const coordinateSystem = body.coordinateSystem === "TROPICAL" ? "TROPICAL" : "SIDEREAL";
     const filePathRaw = typeof body.filePath === "string" ? body.filePath.trim() : "SOUL.template.md";
     const filePath = filePathRaw.length > 0 ? filePathRaw : "SOUL.template.md";
+    const sourceUserIdRaw = typeof body.sourceUserId === "string" ? body.sourceUserId.trim() : "";
+    const sourceUserId = sourceUserIdRaw.length > 0 ? sourceUserIdRaw : null;
+    const existingTwinUserId =
+      typeof existing.metadata?.natalSourceUserId === "string" ? existing.metadata.natalSourceUserId : null;
+    const personaActor = getActorInfo(req);
+    const isInstanceAdmin = Boolean((req.actor as { isInstanceAdmin?: boolean }).isInstanceAdmin);
+    const canOverrideTwin =
+      !existingTwinUserId ||
+      existingTwinUserId === sourceUserId ||
+      existingTwinUserId === personaActor.actorId ||
+      isInstanceAdmin;
+    if (!canOverrideTwin) {
+      res.status(403).json({ error: "This agent is already a digital twin of another member" });
+      return;
+    }
+    if (sourceUserId) {
+      const actor = getActorInfo(req);
+      if (actor.actorType === "user" && actor.actorId !== sourceUserId) {
+        res.status(403).json({ error: "You can only mirror your own nativity onto an agent" });
+        return;
+      }
+      const sourceMembership = await access.getMembership(existing.companyId, "user", sourceUserId);
+      if (!sourceMembership || sourceMembership.status !== "active") {
+        res.status(422).json({ error: "Nativity source must be an active company member" });
+        return;
+      }
+    }
 
     let birthDateTime: string | null = null;
     let latitude: number | null = null;
@@ -3014,10 +3106,20 @@ export function agentRoutes(
       (natalChartRaw as Record<string, unknown>).vectorsComputed = true;
     }
 
+    const nextMetadata: Record<string, unknown> = { ...(existing.metadata ?? {}) };
+    if (sourceUserId) {
+      nextMetadata.natalSource = "human";
+      nextMetadata.natalSourceUserId = sourceUserId;
+    } else {
+      nextMetadata.natalSource = "self";
+      delete nextMetadata.natalSourceUserId;
+    }
+
     await svc.update(
       id,
       {
         ...natalUpdate,
+        metadata: nextMetadata,
         natalChartRaw,
         ...(natalChartVectors ? { natalChartVectors: (natalChartVectors as Record<string, unknown>).aggregate as Record<string, number> } : {}),
       },
@@ -3154,10 +3256,10 @@ ${JSON.stringify(natalChartRaw, null, 2)}
       action: "agent.persona_generated",
       entityType: "agent",
       entityId: existing.id,
-      details: { birthDateTime, latitude, longitude, placeName, coordinateSystem, filePath, hasVectors: !!natalChartVectors },
+      details: { birthDateTime, latitude, longitude, placeName, coordinateSystem, filePath, hasVectors: !!natalChartVectors, sourceUserId, natalSource: sourceUserId ? "human" : "self" },
     });
 
-    res.json({ agentId: id, file: saved.file, bundle: saved.bundle, natalChartVectors, natalChartRaw });
+    res.json({ agentId: id, file: saved.file, bundle: saved.bundle, natalChartVectors, natalChartRaw, sourceUserId, natalSource: sourceUserId ? "human" : "self" });
   });
 
   router.post("/agents/:id/knowledge-graph/refresh", async (req, res) => {

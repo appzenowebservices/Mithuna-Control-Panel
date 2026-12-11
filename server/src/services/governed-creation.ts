@@ -5,6 +5,8 @@ import {
   agents,
   companies,
   entityContributors,
+  heartbeatRuns,
+  projects,
   teams,
 } from "@paperclipai/db";
 
@@ -33,7 +35,7 @@ export interface CreationActor {
   source: CreationSource;
 }
 
-export type CreationEntityType = "company" | "team" | "agent";
+export type CreationEntityType = "company" | "team" | "agent" | "project";
 
 const VALID_SOURCES = new Set<CreationSource>(["ui", "api", "agent", "import", "system"]);
 
@@ -167,6 +169,10 @@ export async function applyCreationProvenance(
     await db.update(teams).set(stamp).where(eq(teams.id, input.entityId));
     return;
   }
+  if (input.entityType === "project") {
+    await db.update(projects).set(stamp).where(eq(projects.id, input.entityId));
+    return;
+  }
   await db.update(agents).set(stamp).where(eq(agents.id, input.entityId));
 }
 
@@ -205,6 +211,55 @@ export async function recordEntityContributor(
       metadata: input.metadata ?? null,
     })
     .onConflictDoNothing();
+}
+
+/**
+ * True when the run was woken by an accepted confirmation interaction, i.e.
+ * the human already approved the proposal this run is about to execute.
+ * Kept pure so the policy gate can be unit tested without a database.
+ */
+export function isAcceptedHumanApprovalContext(contextSnapshot: unknown): boolean {
+  if (!contextSnapshot || typeof contextSnapshot !== "object" || Array.isArray(contextSnapshot)) {
+    return false;
+  }
+  const context = contextSnapshot as Record<string, unknown>;
+  const kind = typeof context.interactionKind === "string" ? context.interactionKind.trim() : "";
+  const status = typeof context.interactionStatus === "string" ? context.interactionStatus.trim() : "";
+  if (status !== "accepted") return false;
+  return kind === "request_confirmation" || kind === "request_checkbox_confirmation";
+}
+
+/**
+ * Resolve whether the current actor counts as human-approved for a governed
+ * action (goal/issue creation).
+ *
+ * - Board users are the human, so they always pass.
+ * - Agents pass only when their current run was woken by an accepted
+ *   confirmation interaction. A bare heartbeat has no accepted approval, so it
+ *   is blocked and must ask the human first.
+ */
+export async function resolveHumanApprovalForActor(
+  db: Db,
+  actor: {
+    actorType: "user" | "agent";
+    agentId: string | null;
+    runId: string | null;
+  },
+): Promise<boolean> {
+  if (actor.actorType !== "agent") return true;
+  if (!actor.runId) return false;
+
+  const run = await db
+    .select({
+      agentId: heartbeatRuns.agentId,
+      contextSnapshot: heartbeatRuns.contextSnapshot,
+    })
+    .from(heartbeatRuns)
+    .where(eq(heartbeatRuns.id, actor.runId))
+    .then((rows) => rows[0] ?? null);
+  if (!run) return false;
+  if (actor.agentId && run.agentId !== actor.agentId) return false;
+  return isAcceptedHumanApprovalContext(run.contextSnapshot);
 }
 
 /**

@@ -1,5 +1,6 @@
 import type {
   Project,
+  ProjectPeopleResponse,
   ProjectWorkspace,
   WorkspaceOperation,
   WorkspaceRuntimeControlTarget,
@@ -24,6 +25,17 @@ export const projectsApi = {
     api.post<Project>(`/companies/${companyId}/projects`, data),
   update: (id: string, data: Record<string, unknown>, companyId?: string) =>
     api.patch<Project>(projectPath(id, companyId), data),
+  listPeople: (projectId: string, companyId?: string) =>
+    api.get<ProjectPeopleResponse>(projectPath(projectId, companyId, "/people")),
+  addPerson: (
+    projectId: string,
+    data: { email: string; agentIds?: string[] },
+    companyId?: string,
+  ) => api.post<{ ok: boolean }>(projectPath(projectId, companyId, "/people"), data),
+  removePerson: (projectId: string, userId: string, companyId?: string) =>
+    api.delete<{ remainsViaTeam: boolean }>(
+      projectPath(projectId, companyId, `/people/${encodeURIComponent(userId)}`),
+    ),
   listWorkspaces: (projectId: string, companyId?: string) =>
     api.get<ProjectWorkspace[]>(projectPath(projectId, companyId, "/workspaces")),
   createWorkspace: (projectId: string, data: Record<string, unknown>, companyId?: string) =>

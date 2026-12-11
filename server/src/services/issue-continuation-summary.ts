@@ -239,6 +239,22 @@ export async function getIssueContinuationSummaryDocument(
   };
 }
 
+/**
+ * Run-memory is a handoff aid, not a per-run diary. Refresh it when a run
+ * failed or when the issue is waiting on a human/blocker, and create the first
+ * one for an issue. Successful runs on active issues already leave a comment,
+ * so rewriting the summary every heartbeat only adds artifact noise.
+ */
+export function shouldRefreshContinuationSummary(input: {
+  runStatus: string;
+  issueStatus: string | null;
+  hasExisting: boolean;
+}): boolean {
+  if (input.runStatus !== "succeeded") return true;
+  if (!input.hasExisting) return true;
+  return input.issueStatus === "blocked" || input.issueStatus === "in_review";
+}
+
 export async function refreshIssueContinuationSummary(input: {
   db: Db;
   issueId: string;

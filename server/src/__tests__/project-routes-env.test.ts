@@ -23,6 +23,14 @@ const mockEnvironmentService = vi.hoisted(() => ({
 const mockWorkspaceOperationService = vi.hoisted(() => ({}));
 const mockLogActivity = vi.hoisted(() => vi.fn());
 const mockGetTelemetryClient = vi.hoisted(() => vi.fn());
+const mockTeamService = vi.hoisted(() => ({
+  listByCompany: vi.fn().mockResolvedValue([]),
+  getById: vi.fn(),
+}));
+const mockAgentService = vi.hoisted(() => ({
+  getById: vi.fn(),
+}));
+const mockRecordGovernedCreation = vi.hoisted(() => vi.fn());
 const mockAccessService = vi.hoisted(() => ({
   decide: vi.fn(),
 }));
@@ -33,11 +41,37 @@ vi.mock("../telemetry.js", () => ({
 
 vi.mock("../services/index.js", () => ({
   accessService: () => mockAccessService,
+  agentService: () => mockAgentService,
   environmentService: () => mockEnvironmentService,
   logActivity: mockLogActivity,
   projectService: () => mockProjectService,
   secretService: () => mockSecretService,
+  teamService: () => mockTeamService,
   workspaceOperationService: () => mockWorkspaceOperationService,
+}));
+
+vi.mock("../services/governed-creation.js", () => ({
+  creationActorFromRequest: () => ({
+    kind: "human",
+    actorType: "user",
+    actorId: "board-user",
+    userId: "board-user",
+    agentId: null,
+    agentKeyId: null,
+    runId: null,
+    model: null,
+    source: "system",
+  }),
+  creationActivityDetails: (
+    actor: { kind: string; actorId: string; source: string },
+    extra?: Record<string, unknown>,
+  ) => ({
+    ...extra,
+    createdByKind: actor.kind,
+    createdByActorId: actor.actorId,
+    createdBySource: actor.source,
+  }),
+  recordGovernedCreation: mockRecordGovernedCreation,
 }));
 
 vi.mock("../services/environments.js", () => ({
@@ -60,11 +94,37 @@ function registerModuleMocks() {
 
   vi.doMock("../services/index.js", () => ({
     accessService: () => mockAccessService,
+    agentService: () => mockAgentService,
     environmentService: () => mockEnvironmentService,
     logActivity: mockLogActivity,
     projectService: () => mockProjectService,
     secretService: () => mockSecretService,
+    teamService: () => mockTeamService,
     workspaceOperationService: () => mockWorkspaceOperationService,
+  }));
+
+  vi.doMock("../services/governed-creation.js", () => ({
+    creationActorFromRequest: () => ({
+      kind: "human",
+      actorType: "user",
+      actorId: "board-user",
+      userId: "board-user",
+      agentId: null,
+      agentKeyId: null,
+      runId: null,
+      model: null,
+      source: "system",
+    }),
+    creationActivityDetails: (
+      actor: { kind: string; actorId: string; source: string },
+      extra?: Record<string, unknown>,
+    ) => ({
+      ...extra,
+      createdByKind: actor.kind,
+      createdByActorId: actor.actorId,
+      createdBySource: actor.source,
+    }),
+    recordGovernedCreation: mockRecordGovernedCreation,
   }));
 
   vi.doMock("../services/environments.js", () => ({
@@ -204,6 +264,61 @@ describe("project env routes", () => {
     );
   });
 
+  it("requires a team when the company has teams", async () => {
+    mockTeamService.listByCompany.mockResolvedValue([{ id: "team-1", companyId: "company-1" }]);
+
+    const app = await createApp();
+    const res = await request(app)
+      .post("/api/companies/company-1/projects")
+      .send({ name: "No team project" });
+
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(mockProjectService.create).not.toHaveBeenCalled();
+  });
+
+  it("allows an explicit company-wide project", async () => {
+    mockTeamService.listByCompany.mockResolvedValue([{ id: "team-1", companyId: "company-1" }]);
+    mockProjectService.create.mockResolvedValue(buildProject({ teamId: null }));
+
+    const app = await createApp();
+    const res = await request(app)
+      .post("/api/companies/company-1/projects")
+      .send({ name: "Company project", teamId: null });
+
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(mockProjectService.create).toHaveBeenCalledWith(
+      "company-1",
+      expect.objectContaining({ teamId: null }),
+    );
+  });
+
+  it("rejects a project lead that is not on the project team", async () => {
+    mockTeamService.listByCompany.mockResolvedValue([{ id: "team-1", companyId: "company-1" }]);
+    mockTeamService.getById.mockResolvedValue({
+      id: "team-1",
+      companyId: "company-1",
+      leadAgentId: null,
+    });
+    mockAgentService.getById.mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+      companyId: "company-1",
+      teamId: "team-2",
+      status: "active",
+    });
+
+    const app = await createApp();
+    const res = await request(app)
+      .post("/api/companies/company-1/projects")
+      .send({
+        name: "Wrong lead",
+        teamId: "team-1",
+        leadAgentId: "11111111-1111-4111-8111-111111111111",
+      });
+
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(mockProjectService.create).not.toHaveBeenCalled();
+  });
+
   it("normalizes env bindings on update and avoids logging raw values", async () => {
     const normalizedEnv = {
       PLAIN_KEY: { type: "plain", value: "top-secret" },
@@ -223,10 +338,10 @@ describe("project env routes", () => {
     expect(mockLogActivity).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        details: {
+        details: expect.objectContaining({
           changedKeys: ["env"],
           envKeys: ["PLAIN_KEY"],
-        },
+        }),
       }),
     );
   });

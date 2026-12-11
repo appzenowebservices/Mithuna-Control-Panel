@@ -32,6 +32,7 @@ import {
 import { notFound, unprocessable } from "../errors.js";
 import { environmentService } from "./environments.js";
 import { heartbeatService } from "./heartbeat.js";
+import { ensureGovernancePack } from "./governance-pack.js";
 import { logActivity } from "./activity-log.js";
 
 export interface CompanyActivityActor {
@@ -268,6 +269,10 @@ export function companyService(db: Db) {
     create: async (data: typeof companies.$inferInsert) => {
       const created = await createCompanyWithUniquePrefix(data);
       await environmentsSvc.ensureLocalEnvironment(created.id);
+      // Every company starts with the default governance pack (goal/issue
+      // creation approval, harness promotion gate, model allow-list warning).
+      // Seeded here so it cannot be skipped by a new tenant.
+      await ensureGovernancePack(db, created.id);
       const row = await getCompanyQuery(db)
         .where(eq(companies.id, created.id))
         .then((rows) => rows[0] ?? null);

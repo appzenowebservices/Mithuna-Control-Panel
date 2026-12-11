@@ -178,6 +178,8 @@ export function NewProjectDialog() {
 
     setWorkspaceError(null);
 
+    const selectedTeam = teams.find((team) => team.id === selectedTeamId) ?? null;
+
     try {
       const created = await createProject.mutateAsync({
         name: name.trim(),
@@ -185,7 +187,10 @@ export function NewProjectDialog() {
         status,
         ...(goalIds.length > 0 ? { goalIds } : {}),
         ...(targetDate ? { targetDate } : {}),
-        ...(selectedTeamId ? { teamId: selectedTeamId } : {}),
+        // Always send teamId so `null` is an explicit company-wide choice and
+        // an omitted team cannot slip through unnoticed.
+        teamId: selectedTeamId || null,
+        ...(selectedTeam?.leadAgentId ? { leadAgentId: selectedTeam.leadAgentId } : {}),
       });
 
       if (localPath || repoUrl) {
@@ -417,14 +422,27 @@ export function NewProjectDialog() {
                 </PopoverContent>
               </Popover>
 
-              <div className="inline-flex items-center gap-2 rounded-xl border border-secondary/25 bg-secondary/[0.04] px-3.5 py-2 text-xs font-semibold text-secondary shadow-xs transition-all">
-                <Users className="h-3.5 w-3.5 text-secondary" />
+              <div
+                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition-all ${
+                  !selectedTeamId && teams.length > 0
+                    ? "border-amber-400/60 bg-amber-50/50 text-amber-800"
+                    : "border-secondary/25 bg-secondary/[0.04] text-secondary"
+                }`}
+                title={
+                  !selectedTeamId && teams.length > 0
+                    ? "Company-wide project: no team owns this work yet."
+                    : undefined
+                }
+              >
+                <Users className="h-3.5 w-3.5" />
                 <select
-                  className="bg-transparent outline-none text-xs font-semibold text-secondary"
+                  className="bg-transparent outline-none text-xs font-semibold text-current"
                   value={selectedTeamId}
                   onChange={(e) => setSelectedTeamId(e.target.value)}
                 >
-                  <option value="">No team</option>
+                  <option value="">
+                    {teams.length > 0 ? "Company-wide (no team)" : "No team"}
+                  </option>
                   {teams.map((team) => (
                     <option key={team.id} value={team.id}>
                       {team.name}

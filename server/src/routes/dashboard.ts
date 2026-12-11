@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Db } from "@paperclipai/db";
 import { dashboardService } from "../services/dashboard.js";
+import { getBoardResourceScope } from "../services/resource-scope.js";
 import { assertCompanyAccess } from "./authz.js";
 
 export function dashboardRoutes(db: Db) {
@@ -10,7 +11,16 @@ export function dashboardRoutes(db: Db) {
   router.get("/companies/:companyId/dashboard", async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
-    const summary = await svc.summary(companyId);
+    const scope =
+      req.actor.type === "board" && req.actor.source === "session"
+        ? await getBoardResourceScope(db, req, companyId)
+        : null;
+    const summary = await svc.summary(
+      companyId,
+      scope?.scoped
+        ? { projectIds: [...scope.projectIds], agentIds: [...scope.agentIds] }
+        : null,
+    );
     res.json(summary);
   });
 

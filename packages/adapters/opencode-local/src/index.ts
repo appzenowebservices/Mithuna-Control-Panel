@@ -44,7 +44,7 @@ export const SANDBOX_INSTALL_COMMAND =
   'fi; ' +
   'fi';
 
-export const DEFAULT_OPENCODE_LOCAL_MODEL = "opencode-go/deepseek-v4.1-flash";
+export const DEFAULT_OPENCODE_LOCAL_MODEL = "opencode-go/subq-savant-1.4-free";
 
 export function isValidOpenCodeModelId(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -57,7 +57,8 @@ export function isValidOpenCodeModelId(value: unknown): value is string {
 // Flash is the only base model. Keeping the static fallback list to one entry
 // stops the UI from suggesting models this deployment cannot reach.
 export const models: Array<{ id: string; label: string }> = [
-  { id: DEFAULT_OPENCODE_LOCAL_MODEL, label: "DeepSeek V4.1 Flash (opencode-go)" },
+  { id: DEFAULT_OPENCODE_LOCAL_MODEL, label: "SubQ Savant 1.4 Free (opencode-go)" },
+  { id: "opencode-go/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash (opencode-go)" },
 ];
 
 export const DEFAULT_OPENCODE_CHEAP_MODEL = "opencode-go/deepseek-v4.1-flash";

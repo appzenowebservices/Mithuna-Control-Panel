@@ -31,6 +31,7 @@ import { logger } from "./middleware/logger.js";
 import { setupLiveEventsWebSocketServer } from "./realtime/live-events-ws.js";
 import {
   feedbackService,
+  backfillGovernancePacks,
   backfillPrincipalAccessCompatibility,
   bootstrapExecutionPolicyFromEnv,
   heartbeatService,
@@ -718,6 +719,17 @@ export async function startServer(): Promise<StartedServer> {
     }
   } catch (err) {
     logger.error({ err }, "failed to apply forced execution policy from environment");
+    throw err;
+  }
+
+  // Install the default governance pack (goal/issue creation approval, harness
+  // promotion gate, model allow-list warning) on every existing company BEFORE
+  // queued heartbeat runs resume, so a deploy cannot let an agent create scope
+  // without a human confirmation.
+  try {
+    await backfillGovernancePacks(db as any);
+  } catch (err) {
+    logger.error({ err }, "failed to backfill company governance pack");
     throw err;
   }
 

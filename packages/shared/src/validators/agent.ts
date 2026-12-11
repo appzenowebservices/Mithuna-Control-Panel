@@ -130,11 +130,21 @@ export const agentRuntimeConfigSchema = z.object({
   }).strict().optional(),
 }).catchall(z.unknown());
 
+const agentIconValueSchema = z.union([
+  z.enum(AGENT_ICON_NAMES),
+  z
+    .string()
+    .regex(
+      /^\/api\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/content$/i,
+      "Icon must be a known icon name or an uploaded asset image path",
+    ),
+]);
+
 export const createAgentSchema = z.object({
   name: z.string().min(1),
   role: z.enum(AGENT_ROLES).optional().default("general"),
   title: z.string().optional().nullable(),
-  icon: z.enum(AGENT_ICON_NAMES).optional().nullable(),
+  icon: agentIconValueSchema.optional().nullable(),
   reportsTo: z.string().uuid().optional().nullable(),
   teamId: z.string().uuid().optional().nullable(),
   capabilities: z.string().optional().nullable(),

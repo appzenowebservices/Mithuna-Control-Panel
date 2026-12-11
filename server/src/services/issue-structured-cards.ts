@@ -28,11 +28,18 @@ export function issueStructuredCardService(db: Db) {
       return row!;
     },
 
-    async getLatest(issueId: string) {
+    async getLatest(issueId: string, soulEnabled?: boolean) {
       const rows = await db
         .select()
         .from(issueStructuredCards)
-        .where(eq(issueStructuredCards.issueId, issueId))
+        .where(
+          soulEnabled === undefined
+            ? eq(issueStructuredCards.issueId, issueId)
+            : and(
+                eq(issueStructuredCards.issueId, issueId),
+                eq(issueStructuredCards.soulEnabled, soulEnabled),
+              ),
+        )
         .orderBy(desc(issueStructuredCards.createdAt))
         .limit(1);
       return rows[0] ?? null;

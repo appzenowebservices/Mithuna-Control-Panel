@@ -75,6 +75,28 @@ export interface ProjectManagedByPlugin {
   updatedAt: Date;
 }
 
+export interface ProjectPersonAgent {
+  id: string;
+  name: string;
+  icon: string | null;
+}
+
+export interface ProjectPerson {
+  userId: string;
+  name: string;
+  email: string;
+  image: string | null;
+  companyRole: string | null;
+  teamRole: string | null;
+  sources: Array<"direct" | "team">;
+  agents: ProjectPersonAgent[];
+}
+
+export interface ProjectPeopleResponse {
+  members: ProjectPerson[];
+  canManage: boolean;
+}
+
 export interface Project {
   id: string;
   companyId: string;
@@ -95,6 +117,10 @@ export interface Project {
   pauseReason: PauseReason | null;
   pausedAt: Date | null;
   executionWorkspacePolicy: ProjectExecutionWorkspacePolicy | null;
+  createdByKind?: "human" | "ai" | "system" | null;
+  createdByActorId?: string | null;
+  createdByModel?: string | null;
+  createdBySource?: string | null;
   codebase: ProjectCodebase;
   workspaces: ProjectWorkspace[];
   primaryWorkspace: ProjectWorkspace | null;

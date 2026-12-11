@@ -24,7 +24,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ListFilter, Layers, ChevronDown, ChevronRight, User, Settings } from "lucide-react";
-import { AgentIcon } from "./AgentIconPicker";
+import { AgentAvatar } from "./AgentAvatar";
 import { timeAgo } from "../lib/timeAgo";
 
 /* ------------------------------------------------------------------ */
@@ -278,7 +278,7 @@ function CollapsedFeedGroup({
           : <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
         }
         {group.latestEvent.actorType === "agent"
-          ? <AgentIcon icon={actor?.icon ?? null} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          ? <AgentAvatar name={actorName} icon={actor?.icon ?? null} size="sm" />
           : group.latestEvent.actorType === "user"
             ? <User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             : <Settings className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

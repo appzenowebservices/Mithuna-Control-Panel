@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+﻿import { useState, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "@/lib/router";
 import { useCompany } from "../context/CompanyContext";
@@ -18,7 +18,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Shield, Users } from "lucide-react";
+import { Shield, Users, Bot, Sparkles, ArrowRight, Check } from "lucide-react";
+import { PageHeader, GlassCard, SectionHeader, MetaPill } from "@/components/design-system";
 import { cn, agentUrl } from "../lib/utils";
 import { roleLabels } from "../components/agent-config-primitives";
 import {
@@ -59,6 +60,14 @@ function createValuesForAdapterType(
   return nextValues;
 }
 
+const STEPS = [
+  { id: "identity", title: "Identity", hint: "Name, role and team" },
+  { id: "runtime", title: "Runtime", hint: "Adapter, model and command" },
+  { id: "permissions", title: "Permissions", hint: "Trust and autonomy" },
+  { id: "skills", title: "Skills", hint: "Company skill library" },
+  { id: "review", title: "Review", hint: "Confirm and create" },
+] as const;
+
 export function NewAgent() {
   const { selectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
@@ -79,6 +88,8 @@ export function NewAgent() {
   const [selectedSkillKeys, setSelectedSkillKeys] = useState<string[]>([]);
   const [roleOpen, setRoleOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [step, setStep] = useState(0);
+  const [showRuntimePicker, setShowRuntimePicker] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [testAgentAction, setTestAgentAction] = useState<(() => void) | null>(null);
   const [testAgentState, setTestAgentState] = useState({ disabled: true, pending: false });
@@ -219,220 +230,415 @@ export function NewAgent() {
     setTestAgentFeedback(feedback);
   }, []);
 
+  const selectedTeam = teams?.find((team) => team.id === selectedTeamId) ?? null;
+  const adapterLabel =
+    listUIAdapters().find((adapter) => adapter.type === configValues.adapterType)?.label ??
+    configValues.adapterType;
+  const canCreate = Boolean(name.trim()) && !createAgent.isPending;
+
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold">New Agent</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Advanced agent configuration
-        </p>
+    <div className="max-w-6xl space-y-5 pb-16">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageHeader
+          icon={Bot}
+          title="Hire an agent"
+          description="A few clear steps: identity, runtime, permissions, skills, then review."
+        />
+        <Button variant="outline" onClick={() => navigate("/agents")}>
+          Cancel
+        </Button>
       </div>
 
-      <div className="border border-border">
-        {/* Name */}
-        <div className="px-4 pt-4 pb-2">
-          <input
-            className="w-full text-lg font-semibold bg-transparent outline-none placeholder:text-muted-foreground/50"
-            placeholder="Agent name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoFocus
-          />
+      {isFirstAgent ? (
+        <div className="rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <b>This will be the company CEO.</b>{" "}
+          <span className="text-muted-foreground">
+            The first agent gets the CEO role and can hire the rest of the team.
+          </span>
         </div>
+      ) : null}
 
-        {/* Title */}
-        <div className="px-4 pb-2">
-          <input
-            className="w-full bg-transparent outline-none text-sm text-muted-foreground placeholder:text-muted-foreground/40"
-            placeholder="Title (e.g. VP of Engineering)"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
-
-        {/* Property chips: Role + Reports To */}
-        <div className="flex items-center gap-1.5 px-4 py-2 border-t border-border flex-wrap">
-          <Popover open={roleOpen} onOpenChange={setRoleOpen}>
-            <PopoverTrigger asChild>
-              <button
+      {/* Stepper */}
+      <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-card/60 p-1.5">
+        {STEPS.map((entry, index) => {
+          const active = index === step;
+          const done = index < step;
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => setStep(index)}
+              className={cn(
+                "flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors",
+                active && "bg-primary/10 ring-1 ring-primary/30",
+                !active && "hover:bg-muted/60",
+              )}
+            >
+              <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs hover:bg-accent/50 transition-colors",
-                  isFirstAgent && "opacity-60 cursor-not-allowed"
+                  "flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black",
+                  active
+                    ? "bg-primary text-primary-foreground"
+                    : done
+                      ? "bg-emerald-500/15 text-emerald-700"
+                      : "bg-muted text-muted-foreground",
                 )}
-                disabled={isFirstAgent}
               >
-                <Shield className="h-3 w-3 text-muted-foreground" />
-                {roleLabels[effectiveRole] ?? effectiveRole}
-              </button>
-            </PopoverTrigger>
-            <PopoverContent className="w-36 p-1" align="start">
-              {AGENT_ROLES.map((r) => (
-                <button
-                  key={r}
-                  className={cn(
-                    "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50",
-                    r === role && "bg-accent"
-                  )}
-                  onClick={() => { setRole(r); setRoleOpen(false); }}
-                >
-                  {roleLabels[r] ?? r}
-                </button>
-              ))}
-            </PopoverContent>
-          </Popover>
+                {done ? <Check className="size-3" /> : index + 1}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-bold">{entry.title}</span>
+                <span className="block truncate text-[10px] text-muted-foreground">{entry.hint}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-          <ReportsToPicker
-            agents={agents ?? []}
-            value={reportsTo}
-            onChange={setReportsTo}
-            disabled={isFirstAgent}
-          />
-        </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-4">
+          <div className={step === 0 ? "" : "hidden"}>
+            <GlassCard className="space-y-4 p-5">
+              <SectionHeader icon={Bot} title="Identity" />
+              <p className="-mt-1 px-2 text-xs font-medium text-muted-foreground">
+                Name the agent, give it a title, and place it in your org.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="space-y-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    Name
+                  </span>
+                  <input
+                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm font-semibold outline-none transition-colors placeholder:text-muted-foreground/50 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+                    placeholder="Agent name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoFocus
+                  />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    Title
+                  </span>
+                  <input
+                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/50 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+                    placeholder="e.g. VP of Engineering"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Popover open={roleOpen} onOpenChange={setRoleOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      className={cn(
+                        "inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold transition-colors hover:bg-accent/50",
+                        isFirstAgent && "cursor-not-allowed opacity-60",
+                      )}
+                      disabled={isFirstAgent}
+                    >
+                      <Shield className="h-3.5 w-3.5 text-muted-foreground" />
+                      {roleLabels[effectiveRole] ?? effectiveRole}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-40 p-1" align="start">
+                    {AGENT_ROLES.map((r) => (
+                      <button
+                        key={r}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent/50",
+                          r === role && "bg-accent",
+                        )}
+                        onClick={() => {
+                          setRole(r);
+                          setRoleOpen(false);
+                        }}
+                      >
+                        {roleLabels[r] ?? r}
+                      </button>
+                    ))}
+                  </PopoverContent>
+                </Popover>
 
-        <div className="border-t border-border px-4 py-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground">Team</label>
-            <Popover open={teamOpen} onOpenChange={setTeamOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  className={cn(
-                    "flex items-center gap-2 w-full text-left text-sm rounded-md border border-border px-2 py-1.5 hover:bg-accent/50 transition-colors",
-                    !selectedTeamId && "text-muted-foreground"
-                  )}
-                >
-                  <Users size={14} className="text-muted-foreground" />
-                  {selectedTeamId && teams?.find(t => t.id === selectedTeamId)?.name}
-                  {!selectedTeamId && "Select a team (optional)"}
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[200px] p-1" align="start">
-                {teams?.map((team) => (
-                  <button
-                    key={team.id}
-                    className={cn(
-                      "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50",
-                      selectedTeamId === team.id && "bg-accent"
+                <ReportsToPicker
+                  agents={agents ?? []}
+                  value={reportsTo}
+                  onChange={setReportsTo}
+                  disabled={isFirstAgent}
+                />
+
+                <Popover open={teamOpen} onOpenChange={setTeamOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      className={cn(
+                        "inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold transition-colors hover:bg-accent/50",
+                        !selectedTeamId && "text-muted-foreground",
+                      )}
+                    >
+                      <Users size={14} className="text-muted-foreground" />
+                      {selectedTeam?.name ?? "Select a team (optional)"}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[220px] p-1" align="start">
+                    {teams && teams.length > 0 ? (
+                      teams.map((team) => (
+                        <button
+                          key={team.id}
+                          className={cn(
+                            "flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent/50",
+                            selectedTeamId === team.id && "bg-accent",
+                          )}
+                          onClick={() => {
+                            setSelectedTeamId(team.id);
+                            setTeamOpen(false);
+                          }}
+                        >
+                          {team.name}
+                        </button>
+                      ))
+                    ) : (
+                      <p className="px-2 py-1.5 text-xs text-muted-foreground">No teams yet</p>
                     )}
-                    onClick={() => {
-                      setSelectedTeamId(team.id);
-                      setTeamOpen(false);
-                    }}
-                  >
-                    {team.name}
-                  </button>
-                ))}
-              </PopoverContent>
-            </Popover>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            </GlassCard>
           </div>
-        </div>
 
-        <div className="border-t border-border px-4 py-4">
-          <TrustPresetSection
-            permissions={permissions}
-            onChange={setPermissions}
-            disabled={createAgent.isPending}
-            companyId={selectedCompanyId}
-            projectCandidates={(boundaryProjects ?? []).map((project) => ({
-              id: project.id,
-              label: project.name,
-            }))}
-            issueCandidates={(boundaryIssues ?? []).map((issue) => ({
-              id: issue.id,
-              label: `${issue.identifier ?? issue.id.slice(0, 8)} · ${issue.title}`,
-            }))}
-            candidatesLoading={boundaryProjectsLoading || boundaryIssuesLoading}
-          />
-        </div>
+          <div className={step === 1 ? "" : "hidden"}>
+            <AgentConfigForm
+              mode="create"
+              sectionLayout="glass"
+              showAdapterTypeField={showRuntimePicker}
+              values={configValues}
+              onChange={(patch) => setConfigValues((prev) => ({ ...prev, ...patch }))}
+              onTestActionChange={handleTestAgentActionChange}
+              onTestActionStateChange={handleTestAgentStateChange}
+              onTestFeedbackChange={handleTestAgentFeedbackChange}
+            />
+          </div>
 
-        {/* Shared config form */}
-        <AgentConfigForm
-          mode="create"
-          values={configValues}
-          onChange={(patch) => setConfigValues((prev) => ({ ...prev, ...patch }))}
-          onTestActionChange={handleTestAgentActionChange}
-          onTestActionStateChange={handleTestAgentStateChange}
-          onTestFeedbackChange={handleTestAgentFeedbackChange}
-        />
-
-        <div className="border-t border-border px-4 py-4">
-          <div className="space-y-3">
-            <div>
-              <h2 className="text-sm font-medium">Company skills</h2>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Optional skills from the company library. Built-in Paperclip runtime skills are added automatically.
+          <div className={step === 2 ? "" : "hidden"}>
+            <GlassCard className="p-5">
+              <SectionHeader icon={Shield} title="Trust & permissions" />
+              <p className="-mt-1 px-2 text-xs font-medium text-muted-foreground">
+                How much autonomy the agent gets.
               </p>
-            </div>
-            {availableSkills.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No optional company skills installed yet.
+              <div className="mt-4">
+                <TrustPresetSection
+                  permissions={permissions}
+                  onChange={setPermissions}
+                  disabled={createAgent.isPending}
+                  companyId={selectedCompanyId}
+                  projectCandidates={(boundaryProjects ?? []).map((project) => ({
+                    id: project.id,
+                    label: project.name,
+                  }))}
+                  issueCandidates={(boundaryIssues ?? []).map((issue) => ({
+                    id: issue.id,
+                    label: `${issue.identifier ?? issue.id.slice(0, 8)} Â· ${issue.title}`,
+                  }))}
+                  candidatesLoading={boundaryProjectsLoading || boundaryIssuesLoading}
+                />
+              </div>
+            </GlassCard>
+          </div>
+
+          <div className={step === 3 ? "" : "hidden"}>
+            <GlassCard className="p-5">
+              <SectionHeader icon={Sparkles} title="Company skills" />
+              <p className="-mt-1 px-2 text-xs font-medium text-muted-foreground">
+                Optional skills from the company library. Runtime skills are added automatically.
               </p>
-            ) : (
-              <div className="space-y-3">
-                {availableSkills.map((skill) => {
-                  const inputId = `skill-${skill.id}`;
-                  const checked = selectedSkillKeys.includes(skill.key);
-                  const summaryText = resolveSkillSummaryText(skill, { fallbackKey: true });
-                  return (
-                    <div key={skill.id} className="flex items-start gap-3">
-                      <Checkbox
-                        id={inputId}
-                        checked={checked}
-                        onCheckedChange={(next) => toggleSkill(skill.key, next === true)}
-                      />
-                      <label htmlFor={inputId} className="grid gap-1 leading-none">
-                        <span className="text-sm font-medium">{skill.name}</span>
-                        {summaryText ? <span className="text-xs text-muted-foreground">{summaryText}</span> : null}
+              {availableSkills.length === 0 ? (
+                <p className="mt-4 text-sm text-muted-foreground">
+                  No optional company skills installed yet.
+                </p>
+              ) : (
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {availableSkills.map((skill) => {
+                    const inputId = `skill-${skill.id}`;
+                    const checked = selectedSkillKeys.includes(skill.key);
+                    const summaryText = resolveSkillSummaryText(skill, { fallbackKey: true });
+                    return (
+                      <label
+                        key={skill.id}
+                        htmlFor={inputId}
+                        className="flex cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-background/50 p-3 transition-colors hover:border-primary/30"
+                      >
+                        <Checkbox
+                          id={inputId}
+                          checked={checked}
+                          onCheckedChange={(next) => toggleSkill(skill.key, next === true)}
+                          className="mt-0.5"
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">{skill.name}</span>
+                          {summaryText ? (
+                            <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">
+                              {summaryText}
+                            </span>
+                          ) : null}
+                        </span>
                       </label>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                    );
+                  })}
+                </div>
+              )}
+            </GlassCard>
           </div>
-        </div>
 
-        {/* Footer */}
-        <div className="border-t border-border px-4 py-3">
-          {isFirstAgent && (
-            <p className="text-xs text-muted-foreground mb-2">This will be the CEO</p>
-          )}
-          {formError && (
-            <p className="text-xs text-destructive mb-2">{formError}</p>
-          )}
-          <div className="space-y-3">
-            {testAgentFeedback.errorMessage && (
-              <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {testAgentFeedback.errorMessage}
-              </div>
-            )}
-            {testAgentFeedback.result && (
-              <AdapterEnvironmentResult result={testAgentFeedback.result} />
-            )}
-            <div className="flex items-center justify-between gap-2">
-              <Button variant="outline" size="sm" onClick={() => navigate("/agents")}>
-                Cancel
-              </Button>
-              <div className="flex items-center gap-2">
+          {step === 4 ? (
+            <GlassCard className="space-y-4 p-5">
+              <SectionHeader icon={Sparkles} title="Review" />
+              <p className="-mt-1 px-2 text-xs font-medium text-muted-foreground">
+                Confirm the configuration before creating the agent.
+              </p>
+              <dl className="grid gap-2 sm:grid-cols-2">
+                {[
+                  ["Name", name.trim() || "—"],
+                  ["Title", title.trim() || "—"],
+                  ["Role", roleLabels[effectiveRole] ?? effectiveRole],
+                  ["Team", selectedTeam?.name ?? "None"],
+                  ["Reports to", agents?.find((agent) => agent.id === reportsTo)?.name ?? "Unassigned"],
+                  ["Adapter", adapterLabel],
+                  ["Model", String(configValues.model || "default")],
+                  ["Trust", String(getTrustPreset(permissions) ?? "standard")],
+                  ["Skills", String(selectedSkillKeys.length)],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-background/50 px-3 py-2 text-sm"
+                  >
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="truncate font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {isFirstAgent ? (
+                <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+                  This agent becomes CEO and can hire the rest of the team.
+                </p>
+              ) : null}
+            </GlassCard>
+          ) : null}
+
+          {/* Wizard footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/70 px-3 py-2.5">
+            <Button
+              variant="ghost"
+              onClick={() => setStep((value) => Math.max(0, value - 1))}
+              disabled={step === 0}
+            >
+              Back
+            </Button>
+            <div className="flex items-center gap-2">
+              <span className="hidden text-xs text-muted-foreground sm:block">
+                Step {step + 1} of {STEPS.length}
+              </span>
+              {step === 1 ? (
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   disabled={testAgentState.disabled}
                   onClick={() => testAgentAction?.()}
                 >
-                  {testAgentState.pending ? "Testing..." : "Test Agent"}
+                  {testAgentState.pending ? "Testing…" : "Test environment"}
                 </Button>
+              ) : null}
+              {step < STEPS.length - 1 ? (
+                <Button onClick={() => setStep((value) => Math.min(STEPS.length - 1, value + 1))}>
+                  Next
+                  <ArrowRight className="ml-1 size-4" />
+                </Button>
+              ) : (
                 <Button
-                  size="sm"
-                  disabled={!name.trim() || createAgent.isPending}
+                  disabled={!canCreate}
                   onClick={handleSubmit}
+                  className="gap-2"
                 >
                   {createAgent.isPending ? "Creating…" : "Create agent"}
+                  <ArrowRight className="size-4" />
                 </Button>
-              </div>
+              )}
             </div>
           </div>
         </div>
+
+        <aside className="space-y-4 lg:sticky lg:top-4">
+          <GlassCard className="p-5">
+            <div className="flex items-center gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary">
+                <Bot className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-base font-black">{name.trim() || "New agent"}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {title.trim() || roleLabels[effectiveRole] || "General"}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 space-y-2 border-t border-border/60 pt-3 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">Team</span>
+                <span className="truncate font-semibold">{selectedTeam?.name ?? "None"}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">Adapter</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-semibold">{adapterLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRuntimePicker((value) => !value);
+                      setStep(1);
+                    }}
+                    className="shrink-0 text-[11px] font-bold text-primary underline-offset-2 hover:underline"
+                  >
+                    {showRuntimePicker ? "Hide" : "Change"}
+                  </button>
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">Model</span>
+                <span className="max-w-[180px] truncate font-mono text-xs">
+                  {String(configValues.model || "default")}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">Trust</span>
+                <MetaPill>{getTrustPreset(permissions) ?? "standard"}</MetaPill>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">Skills</span>
+                <span className="font-semibold">{selectedSkillKeys.length}</span>
+              </div>
+            </div>
+          </GlassCard>
+
+          {testAgentFeedback.errorMessage ? (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {testAgentFeedback.errorMessage}
+            </div>
+          ) : null}
+          {testAgentFeedback.result ? (
+            <AdapterEnvironmentResult result={testAgentFeedback.result} />
+          ) : null}
+          {formError ? (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {formError}
+            </div>
+          ) : null}
+
+          <GlassCard className="p-4 text-xs text-muted-foreground">
+            <b className="text-foreground">Step {step + 1}: {STEPS[step].title}</b>
+            <p className="mt-1">{STEPS[step].hint}.</p>
+            <p className="mt-2">
+              The agent starts idle. You can assign tasks, change permissions, and attach skills later.
+            </p>
+          </GlassCard>
+        </aside>
       </div>
     </div>
   );

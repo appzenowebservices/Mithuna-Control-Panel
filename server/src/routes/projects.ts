@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import type { Db } from "@paperclipai/db";
 import {
+  addProjectPersonSchema,
   createProjectSchema,
   createProjectWorkspaceSchema,
   findWorkspaceCommandDefinition,
@@ -13,9 +14,19 @@ import {
 import type { WorkspaceRuntimeDesiredState, WorkspaceRuntimeServiceStateMap } from "@paperclipai/shared";
 import { trackProjectCreated } from "@paperclipai/shared/telemetry";
 import { validate } from "../middleware/validate.js";
-import { accessService, projectService, teamService, logActivity, workspaceOperationService } from "../services/index.js";
-import { conflict, forbidden } from "../errors.js";
+import { accessService, agentService, projectService, teamService, logActivity, workspaceOperationService } from "../services/index.js";
+import { badRequest, conflict, forbidden } from "../errors.js";
+import {
+  creationActivityDetails,
+  creationActorFromRequest,
+  recordGovernedCreation,
+} from "../services/governed-creation.js";
+import {
+  getBoardResourceScope,
+  scopeAllowsProject,
+} from "../services/resource-scope.js";
 import { externalObjectService } from "../services/external-objects.js";
+import { projectPeopleService } from "../services/project-people.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { assertCompanyAccess, getActorInfo } from "./authz.js";
 import {
@@ -53,12 +64,39 @@ export function projectRoutes(db: Db) {
   const strictSecretsMode = process.env.PAPERCLIP_SECRETS_STRICT_MODE === "true";
   const environmentsSvc = environmentService(db);
   const teamsSvc = teamService(db);
+  const agentsSvc = agentService(db);
+  const peopleSvc = projectPeopleService(db);
 
   async function assertTeamAssignment(companyId: string, teamId: string | null | undefined) {
     if (teamId === undefined || teamId === null) return;
     const team = await teamsSvc.getById(teamId);
     if (!team || team.companyId !== companyId) {
       throw conflict("Team does not belong to this company");
+    }
+  }
+
+  async function canManageProjectPeople(
+    req: Request,
+    project: { companyId: string; teamId: string | null },
+  ) {
+    if (req.actor.type !== "board" || req.actor.source !== "session") return true;
+    const scope = await getBoardResourceScope(db, req, project.companyId);
+    if (!scope.scoped) return true;
+    return project.teamId ? scope.teamRoles.get(project.teamId) === "lead" : false;
+  }
+
+  async function assertLeadAssignment(
+    companyId: string,
+    teamId: string | null | undefined,
+    leadAgentId: string | null | undefined,
+  ) {
+    if (leadAgentId === undefined || leadAgentId === null) return;
+    const agent = await agentsSvc.getById(leadAgentId);
+    if (!agent || agent.companyId !== companyId) {
+      throw conflict("Lead agent does not belong to this company");
+    }
+    if (teamId && agent.teamId !== teamId) {
+      throw badRequest("Lead agent must be a member of the project team");
     }
   }
 
@@ -126,9 +164,23 @@ export function projectRoutes(db: Db) {
     return rows.filter((_, index) => decisions[index]?.allowed);
   }
 
-  router.param("id", async (req, _res, next, rawId) => {
+  router.param("id", async (req, res, next, rawId) => {
     try {
       req.params.id = await normalizeProjectReference(req, rawId);
+      const id = req.params.id as string;
+      if (req.actor.type === "board" && req.actor.source === "session") {
+        const project = await svc.getById(id);
+        if (project) {
+          const scope = await getBoardResourceScope(db, req, project.companyId);
+          if (scope.scoped && !scopeAllowsProject(scope, project.id)) {
+            res.status(403).json({
+              error:
+                "Project is outside your assigned projects. Ask a company admin to add you to this project.",
+            });
+            return;
+          }
+        }
+      }
       next();
     } catch (err) {
       next(err);
@@ -166,6 +218,85 @@ export function projectRoutes(db: Db) {
     res.json(summary);
   });
 
+  router.get("/projects/:id/people", async (req, res) => {
+    const id = req.params.id as string;
+    const project = await svc.getById(id);
+    if (!project) {
+      res.status(404).json({ error: "Project not found" });
+      return;
+    }
+    assertCompanyAccess(req, project.companyId);
+    if (!(await assertProjectReadAllowed(req, res, project))) return;
+    const people = await peopleSvc.list(project.companyId, project.id);
+    res.json({
+      ...people,
+      canManage: await canManageProjectPeople(req, project),
+    });
+  });
+
+  router.post(
+    "/projects/:id/people",
+    validate(addProjectPersonSchema),
+    async (req, res) => {
+      const id = req.params.id as string;
+      const project = await svc.getById(id);
+      if (!project) {
+        res.status(404).json({ error: "Project not found" });
+        return;
+      }
+      assertCompanyAccess(req, project.companyId);
+      if (!(await canManageProjectPeople(req, project))) {
+        throw forbidden("Only company owners/admins or this project's team lead can assign people.");
+      }
+      await peopleSvc.add(project.companyId, project.id, {
+        email: req.body.email,
+        agentIds: req.body.agentIds ?? [],
+      });
+      const actor = getActorInfo(req);
+      await logActivity(db, {
+        companyId: project.companyId,
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        agentId: actor.agentId,
+        action: "project.member_added",
+        entityType: "project",
+        entityId: project.id,
+        details: { email: req.body.email, agentIds: req.body.agentIds ?? [] },
+      });
+      res.status(201).json({ ok: true });
+    },
+  );
+
+  router.delete("/projects/:id/people/:userId", async (req, res) => {
+    const id = req.params.id as string;
+    const project = await svc.getById(id);
+    if (!project) {
+      res.status(404).json({ error: "Project not found" });
+      return;
+    }
+    assertCompanyAccess(req, project.companyId);
+    if (!(await canManageProjectPeople(req, project))) {
+      throw forbidden("Only company owners/admins or this project's team lead can remove people.");
+    }
+    const result = await peopleSvc.remove(
+      project.companyId,
+      project.id,
+      req.params.userId as string,
+    );
+    const actor = getActorInfo(req);
+    await logActivity(db, {
+      companyId: project.companyId,
+      actorType: actor.actorType,
+      actorId: actor.actorId,
+      agentId: actor.agentId,
+      action: "project.member_removed",
+      entityType: "project",
+      entityId: project.id,
+      details: { userId: req.params.userId, remainsViaTeam: result.remainsViaTeam },
+    });
+    res.json(result);
+  });
+
   router.post("/companies/:companyId/projects", validate(createProjectSchema), async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
@@ -174,7 +305,19 @@ export function projectRoutes(db: Db) {
     };
 
     const { workspace, ...projectData } = req.body as CreateProjectPayload;
+    const companyTeams = await teamsSvc.listByCompany(companyId);
+    const teamIdProvided = Object.prototype.hasOwnProperty.call(req.body, "teamId");
+    if (companyTeams.length > 0 && !teamIdProvided) {
+      throw badRequest(
+        "A team is required for projects in this company. Choose a team, or send teamId: null to create an explicit company-wide project.",
+      );
+    }
+    if (projectData.teamId && projectData.leadAgentId === undefined) {
+      const team = await teamsSvc.getById(projectData.teamId);
+      if (team?.leadAgentId) projectData.leadAgentId = team.leadAgentId;
+    }
     await assertTeamAssignment(companyId, projectData.teamId);
+    await assertLeadAssignment(companyId, projectData.teamId, projectData.leadAgentId);
     await assertProjectEnvironmentSelection(
       companyId,
       readProjectPolicyEnvironmentId(projectData.executionWorkspacePolicy),
@@ -211,7 +354,14 @@ export function projectRoutes(db: Db) {
       }
       createdWorkspaceId = createdWorkspace.id;
     }
-    const hydratedProject = workspace ? await svc.getById(project.id) : project;
+    const creationActor = creationActorFromRequest(req);
+    await recordGovernedCreation(db, {
+      companyId,
+      entityType: "project",
+      entityId: project.id,
+      actor: creationActor,
+      metadata: { teamId: project.teamId },
+    });
 
     const actor = getActorInfo(req);
     await logActivity(db, {
@@ -222,17 +372,21 @@ export function projectRoutes(db: Db) {
       action: "project.created",
       entityType: "project",
       entityId: project.id,
-      details: {
+      details: creationActivityDetails(creationActor, {
         name: project.name,
+        teamId: project.teamId,
+        leadAgentId: project.leadAgentId,
+        goalIds: project.goalIds,
         workspaceId: createdWorkspaceId,
         envKeys: project.env ? Object.keys(project.env).sort() : [],
-      },
+      }),
     });
     const telemetryClient = getTelemetryClient();
     if (telemetryClient) {
       trackProjectCreated(telemetryClient);
     }
-    res.status(201).json(hydratedProject ?? project);
+    const stampedProject = await svc.getById(project.id);
+    res.status(201).json(stampedProject ?? project);
   });
 
   router.patch("/projects/:id", validate(updateProjectSchema), async (req, res) => {
@@ -244,7 +398,16 @@ export function projectRoutes(db: Db) {
     }
     assertCompanyAccess(req, existing.companyId);
     const body = { ...req.body };
-    await assertTeamAssignment(existing.companyId, body.teamId as string | null | undefined);
+    const effectiveTeamId =
+      body.teamId !== undefined ? (body.teamId as string | null) : (existing.teamId ?? null);
+    const effectiveLeadAgentId =
+      body.leadAgentId !== undefined
+        ? (body.leadAgentId as string | null)
+        : (existing.leadAgentId ?? null);
+    await assertTeamAssignment(existing.companyId, effectiveTeamId);
+    if (body.teamId !== undefined || body.leadAgentId !== undefined) {
+      await assertLeadAssignment(existing.companyId, effectiveTeamId, effectiveLeadAgentId);
+    }
     assertNoAgentHostWorkspaceCommandMutation(
       req,
       collectProjectExecutionWorkspaceCommandPaths(body.executionWorkspacePolicy),
@@ -286,6 +449,8 @@ export function projectRoutes(db: Db) {
       entityId: project.id,
       details: {
         changedKeys: Object.keys(req.body).sort(),
+        teamId: project.teamId ?? null,
+        leadAgentId: project.leadAgentId ?? null,
         envKeys:
           body.env && typeof body.env === "object" && !Array.isArray(body.env)
             ? Object.keys(body.env as Record<string, unknown>).sort()

@@ -103,6 +103,7 @@ describe("onboarding launch payloads", () => {
     expect(buildOnboardingProjectPayload("goal-1")).toEqual({
       name: "Onboarding",
       status: "in_progress",
+      teamId: null,
       goalIds: ["goal-1"],
     });
 
@@ -128,6 +129,7 @@ describe("onboarding launch payloads", () => {
     expect(buildOnboardingProjectPayload(null)).toEqual({
       name: "Onboarding",
       status: "in_progress",
+      teamId: null,
     });
 
     expect(
