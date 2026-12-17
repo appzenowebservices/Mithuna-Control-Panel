@@ -274,12 +274,11 @@ export function OrgChart() {
     const containerW = container.clientWidth;
     const containerH = container.clientHeight;
 
-    // Fit chart to container, but keep the cards readable. A forest with many
-    // roots is wider than the canvas; start slightly zoomed in and let the
-    // operator pan, with the Fit button available for the full overview.
+    // Keep the initial view readable for a large org while still centering it.
+    // The Fit button switches to the full-tree overview.
     const scaleX = (containerW - 40) / bounds.width;
     const scaleY = (containerH - 40) / bounds.height;
-    const fitZoom = Math.max(0.7, Math.min(scaleX, scaleY, 1));
+    const fitZoom = Math.min(scaleX, scaleY, 1);
 
     const chartW = bounds.width * fitZoom;
     const chartH = bounds.height * fitZoom;

@@ -115,6 +115,7 @@ import {
   Users,
   History,
   XOctagon,
+  BadgeCheck,
 } from "lucide-react";
 
 type SkillTreeNode = {
@@ -801,41 +802,72 @@ function SkillCategoryChip({ label }: { label: string }) {
 function SkillCard({ card, onOpen }: { card: DiscoveryCard; onOpen: (card: DiscoveryCard) => void }) {
   const source = sourceMeta(card.sourceBadge ?? "catalog", card.sourceLabel ?? null);
   const SourceIcon = source.icon;
+  const accent = skillAccentColor(card.key, card.color);
+  const authorInitial = card.author.trim().charAt(0).toUpperCase() || "?";
   return (
     <button
       type="button"
       onClick={() => onOpen(card)}
-      className={cn(
-        "group flex h-full flex-col rounded-2xl border border-border/70 bg-card p-3 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        card.required && "border-primary/30 bg-card/60",
-      )}
+      className="group relative flex h-full flex-col overflow-hidden rounded-3xl border-2 border-border/70 bg-card p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex items-start gap-2.5">
-        <span className="relative shrink-0 rounded-2xl ring-2 ring-transparent transition-all duration-200 group-hover:ring-primary/30 group-hover:ring-offset-1 group-hover:ring-offset-card">
-          <SkillCardIcon card={card} size={40} />
+      {/* Vivid accent stripe + hover glow, colour-keyed to the skill */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
+        style={{ backgroundColor: accent }}
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-25"
+        style={{ backgroundColor: accent }}
+      />
+
+      <div className="flex items-start gap-3">
+        <span
+          className="relative shrink-0 rounded-2xl p-1"
+          style={{ backgroundColor: `${accent}1a` }}
+        >
+          <SkillCardIcon card={card} size={48} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-bold tracking-tight text-foreground">{card.name}</span>
-            {card.installed ? (
-              <Check className="size-3.5 shrink-0 text-emerald-600" aria-label="Installed" />
-            ) : null}
+          <div className="flex items-start justify-between gap-2">
+            <span className="truncate text-[15px] font-black tracking-tight text-foreground">{card.name}</span>
+            <span
+              className="shrink-0 pt-0.5 text-muted-foreground/70 transition-colors group-hover:text-primary"
+              title={`From ${source.label}`}
+              aria-label={`From ${source.label}`}
+            >
+              <SourceIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
           </div>
-          <div className="truncate text-[11px] text-muted-foreground">
-            by {card.author}
-            {card.version ? ` · ${card.version}` : ""}
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+            <span
+              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[8px] font-black text-white"
+              style={{ backgroundColor: accent }}
+              aria-hidden="true"
+            >
+              {authorInitial}
+            </span>
+            <span className="truncate">
+              by {card.author}
+              {card.version ? ` · ${card.version}` : ""}
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {card.installed ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                <Check className="h-3 w-3" /> Installed
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-primary-foreground shadow-sm">
+                <Plus className="h-3 w-3" /> {card.required ? "Bundled" : "Free to add"}
+              </span>
+            )}
           </div>
         </div>
-        <span
-          className="shrink-0 pt-0.5 text-muted-foreground/70 transition-colors group-hover:text-primary"
-          title={`From ${source.label}`}
-          aria-label={`From ${source.label}`}
-        >
-          <SourceIcon className="h-3.5 w-3.5" aria-hidden="true" />
-        </span>
       </div>
 
-      <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">
+      <p className="mt-3 line-clamp-2 text-xs leading-5 text-muted-foreground">
         {resolveSkillSummaryText({
           tagline: card.tagline,
           description: card.description,
@@ -844,28 +876,35 @@ function SkillCard({ card, onOpen }: { card: DiscoveryCard; onOpen: (card: Disco
         }) ?? ""}
       </p>
 
-      <div className="mt-auto flex items-center justify-between gap-2 pt-2.5 text-[10px] font-semibold text-muted-foreground">
-        <div className="flex min-w-0 items-center gap-1.5">
-          {card.categories.slice(0, 1).map((category) => (
-            <SkillCategoryChip key={category} label={category} />
-          ))}
-          {card.forkedFrom ? (
-            <span className="inline-flex items-center gap-0.5">
-              <GitFork className="h-3 w-3" aria-hidden="true" />
-              fork
-            </span>
-          ) : null}
-          {card.required ? (
-            <span className="inline-flex items-center gap-0.5">
-              <Lock className="h-3 w-3" aria-hidden="true" />
-              bundled
-            </span>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
-          <span>{card.agentCount} {card.agentCount === 1 ? "agent" : "agents"}</span>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {card.categories.slice(0, 2).map((category) => (
+          <SkillCategoryChip key={category} label={category} />
+        ))}
+        {card.forkedFrom ? (
+          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-muted-foreground">
+            <GitFork className="h-3 w-3" aria-hidden="true" />
+            fork
+          </span>
+        ) : null}
+        {card.required ? (
+          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-muted-foreground">
+            <Lock className="h-3 w-3" aria-hidden="true" />
+            bundled
+          </span>
+        ) : null}
+      </div>
+
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/60 pt-3 text-[11px] font-bold text-muted-foreground">
+        <div className="flex items-center gap-2 tabular-nums">
+          <span className="inline-flex items-center gap-1">
+            <Users className="h-3 w-3" aria-hidden="true" />
+            {card.agentCount}
+          </span>
           {card.starCount > 0 ? <SkillStat icon={Star} value={String(card.starCount)} /> : null}
         </div>
+        <span className="inline-flex items-center gap-1 font-black uppercase tracking-wider text-primary transition-transform group-hover:translate-x-0.5">
+          View skill <span aria-hidden="true">→</span>
+        </span>
       </div>
     </button>
   );
@@ -958,27 +997,39 @@ function CategoryNav({
       .filter((group) => group.items.length > 0);
   })();
 
+  const groupDots = ["#f97316", "#6366f1", "#ec4899", "#10b981", "#8b5cf6", "#64748b"];
+
   return (
-    <nav className="flex flex-col gap-1 px-2">
+    <nav className="flex flex-col gap-1 px-3">
       <button
         type="button"
         onClick={() => onSelect(null)}
         className={cn(
-          "flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-sm transition-all hover:border-primary/30 hover:bg-primary/15",
+          "flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2 text-sm transition-all",
           active == null
-            ? "border-primary/40 bg-primary/20 font-black text-foreground shadow-xs"
-            : "border-transparent font-semibold text-muted-foreground",
+            ? "border-transparent bg-primary font-black text-primary-foreground shadow-md"
+            : "border-transparent font-bold text-muted-foreground hover:bg-primary/10 hover:text-foreground",
         )}
       >
-        <span>All</span>
-        <span className="rounded-lg border border-border/60 bg-secondary/50 px-2 py-0.5 text-[10px] font-black tabular-nums text-foreground/80">
+        <span>All skills</span>
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-[10px] font-black tabular-nums",
+            active == null ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary/70 text-foreground/80",
+          )}
+        >
           {total}
         </span>
       </button>
 
-      {grouped.map((group) => (
-        <div key={group.title} className="mt-2">
-          <div className="px-2 pb-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground/80">
+      {grouped.map((group, groupIndex) => (
+        <div key={group.title} className="mt-3">
+          <div className="flex items-center gap-1.5 px-2 pb-1.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground/80">
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: groupDots[groupIndex % groupDots.length] }}
+              aria-hidden="true"
+            />
             {group.title}
           </div>
           <div className="flex flex-col gap-0.5">
@@ -988,14 +1039,21 @@ function CategoryNav({
                 type="button"
                 onClick={() => onSelect(category.slug)}
                 className={cn(
-                  "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[13px] capitalize transition-all hover:border-primary/30 hover:bg-primary/15",
+                  "flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[13px] capitalize transition-all hover:translate-x-0.5 hover:border-primary/30 hover:bg-primary/10",
                   active === category.slug
-                    ? "border-primary/40 bg-primary/20 font-black text-foreground shadow-xs"
-                    : "border-transparent font-semibold text-muted-foreground",
+                    ? "border-primary/50 bg-primary/15 font-black text-foreground shadow-xs"
+                    : "border-transparent font-semibold text-muted-foreground hover:text-foreground",
                 )}
               >
                 <span className="truncate">{category.slug}</span>
-                <span className="ml-2 shrink-0 rounded-md border border-border/60 bg-secondary/50 px-1.5 py-0.5 text-[10px] font-black tabular-nums text-foreground/80">
+                <span
+                  className={cn(
+                    "ml-2 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums",
+                    active === category.slug
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary/70 text-foreground/75",
+                  )}
+                >
                   {category.count}
                 </span>
               </button>
@@ -1073,6 +1131,12 @@ export function DiscoveryGrid({
   );
   const sourceFilterActive = sourceBadgeFilter !== "all";
   const groupedView = !activeCategory && !search.trim() && !sourceFilterActive;
+  const heroStats = [
+    { label: "skills", value: tabCounts.all, Icon: LayoutGrid },
+    { label: "installed", value: tabCounts.installed, Icon: BadgeCheck },
+    { label: "in catalog", value: tabCounts.catalog, Icon: Boxes },
+    { label: "bundled", value: tabCounts.bundled, Icon: Lock },
+  ];
 
   return (
     // On desktop the store is bounded to the viewport so the category sidebar
@@ -1084,12 +1148,12 @@ export function DiscoveryGrid({
       <aside className="hidden w-60 shrink-0 flex-col overflow-hidden border-r border-border/60 bg-secondary/10 md:flex">
         <div className="border-b border-border/60 px-5 py-5">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/20 text-primary shadow-xs ring-1 ring-primary/30">
-              <Boxes className="h-4 w-4" aria-hidden="true" />
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
+              <Boxes className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-black tracking-tight text-foreground">Skills Store</h2>
-              <p className="text-[11px] font-medium text-muted-foreground">Discover, install, fork, share</p>
+              <h2 className="text-base font-black tracking-tight text-foreground">Skills Marketplace</h2>
+              <p className="text-[11px] font-semibold text-muted-foreground">Discover · Install · Deploy</p>
             </div>
           </div>
         </div>
@@ -1107,14 +1171,60 @@ export function DiscoveryGrid({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Marketplace hero */}
+        <div className="bg-primary px-5 py-5 text-primary-foreground sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0 max-w-xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest">
+                <Boxes className="h-3 w-3" aria-hidden="true" /> Agent skills marketplace
+              </span>
+              <h1 className="mt-2 text-2xl font-black leading-tight tracking-tight sm:text-[28px]">
+                Supercharge every agent with the right skill.
+              </h1>
+              <p className="mt-1 text-sm font-semibold text-primary-foreground/85">
+                Browse {tabCounts.all} skills across {categories.length} categories — install in one click, assign to teams, and let agents pick them up on their next run.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                onClick={onBrowseCatalog}
+                className="h-10 rounded-2xl border-0 bg-background px-4 font-black text-foreground shadow-md hover:bg-background/90"
+              >
+                <Boxes className="mr-1.5 h-4 w-4" aria-hidden="true" /> Browse catalog
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onCreate}
+                className="h-10 rounded-2xl border-2 border-primary-foreground/50 bg-transparent px-4 font-black text-primary-foreground shadow-none hover:bg-primary-foreground/15 hover:text-primary-foreground"
+              >
+                <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Publish skill
+              </Button>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] font-black">
+            {heroStats.map((stat) => (
+              <span
+                key={stat.label}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/15 px-2.5 py-1"
+              >
+                <stat.Icon className="h-3 w-3" aria-hidden="true" />
+                <span className="tabular-nums">{stat.value}</span>
+                <span className="font-bold text-primary-foreground/80">{stat.label}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+
         {/* Search + sort + actions */}
         <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-3">
-          <div className="flex h-10 min-w-[12rem] flex-1 items-center gap-2 rounded-2xl border-2 border-border/70 bg-card/80 px-3 shadow-xs transition-colors focus-within:border-primary/60">
+          <div className="flex h-11 min-w-[12rem] flex-1 items-center gap-2 rounded-full border-2 border-border/70 bg-card/90 px-4 shadow-sm transition-all focus-within:border-primary/70 focus-within:shadow-md">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <input
               value={search}
               onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search skills, authors, categories..."
+              placeholder="Search the marketplace — skills, authors, categories…"
               className="h-full w-full bg-transparent text-base font-semibold outline-none placeholder:font-medium placeholder:text-muted-foreground sm:text-sm"
             />
           </div>
@@ -1222,27 +1332,38 @@ export function DiscoveryGrid({
         ) : null}
 
         {/* Tab strip � Bundled/required lives at the end */}
-        <div className="border-b border-border/60 px-4">
-          <Tabs value={tab} onValueChange={(value) => onTabChange(value as DiscoveryTab)}>
-            <TabsList variant="line" className="p-0">
-              <TabsTrigger value="all" className="px-3">
-                <span className="font-bold">All</span>
-                <span className="ml-1.5 text-[11px] font-black tabular-nums text-muted-foreground">{tabCounts.all}</span>
-              </TabsTrigger>
-              <TabsTrigger value="installed" className="px-3">
-                <span className="font-bold">Installed</span>
-                <span className="ml-1.5 text-[11px] font-black tabular-nums text-muted-foreground">{tabCounts.installed}</span>
-              </TabsTrigger>
-              <TabsTrigger value="catalog" className="px-3">
-                <span className="font-bold">Catalog</span>
-                <span className="ml-1.5 text-[11px] font-black tabular-nums text-muted-foreground">{tabCounts.catalog}</span>
-              </TabsTrigger>
-              <TabsTrigger value="bundled" className="px-3">
-                <span className="font-bold">Bundled</span>
-                <span className="ml-1.5 text-[11px] font-black tabular-nums text-muted-foreground">{tabCounts.bundled}</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+        {/* Tab strip — bold marketplace pills */}
+        <div className="border-b border-border/60 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {DISCOVERY_TABS.map((option) => {
+              const label =
+                option === "all" ? "All" : option === "installed" ? "Installed" : option === "catalog" ? "Catalog" : "Bundled";
+              const active = tab === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => onTabChange(option)}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-full border-2 px-3.5 py-1.5 text-xs font-black transition-all",
+                    active
+                      ? "border-transparent bg-primary text-primary-foreground shadow-md"
+                      : "border-border/70 bg-card/70 text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                  )}
+                >
+                  {label}
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 text-[10px] font-black leading-none tabular-nums",
+                      active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary/70 text-foreground/75",
+                    )}
+                  >
+                    {tabCounts[option]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Grid body */}
@@ -1291,23 +1412,24 @@ export function DiscoveryGrid({
             </div>
           ) : (
             <>
-              <p className="mb-3 text-xs font-bold text-muted-foreground">
+              <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-secondary/60 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-muted-foreground">
                 {sourceFilteredCards.length} {sourceFilteredCards.length === 1 ? "skill" : "skills"}
                 {activeCategory ? <span className="capitalize"> · {activeCategory}</span> : null}
               </p>
               {groupedView ? (
-                <div className="space-y-7">
+                <div className="space-y-8">
                   {groupSkillCards(sourceFilteredCards).map((group) => (
                     <section key={group.title} className="space-y-3">
-                      <div className="flex items-center justify-between border-b border-border/60 pb-2">
-                        <h2 className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+                      <div className="flex items-center justify-between gap-2 pb-1">
+                        <h2 className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-foreground/85">
+                          <span className="h-4 w-1.5 rounded-full bg-primary" aria-hidden="true" />
                           {group.title}
                         </h2>
-                        <span className="text-[11px] font-bold tabular-nums text-muted-foreground">
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-black tabular-nums text-primary">
                           {group.cards.length}
                         </span>
                       </div>
-                      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(17rem,1fr))]">
+                      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))]">
                         {group.cards.map((card) => (
                           <SkillCard key={card.key} card={card} onOpen={onOpenCard} />
                         ))}
@@ -1316,7 +1438,7 @@ export function DiscoveryGrid({
                   ))}
                 </div>
               ) : (
-                <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(17rem,1fr))]">
+                <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))]">
                   {sourceFilteredCards.map((card) => (
                     <SkillCard key={card.key} card={card} onOpen={onOpenCard} />
                   ))}

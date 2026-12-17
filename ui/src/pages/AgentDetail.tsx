@@ -35,6 +35,8 @@ import { StatusBadge } from "../components/StatusBadge";
 import { MarkdownBody } from "../components/MarkdownBody";
 import { CopyText } from "../components/CopyText";
 import { EntityRow } from "../components/EntityRow";
+import { IssuesList } from "../components/IssuesList";
+import { collectLiveIssueIds } from "../lib/liveIssueIds";
 import { MembershipAction } from "../components/MembershipAction";
 import { Identity } from "../components/Identity";
 import { PageSkeleton } from "../components/PageSkeleton";
@@ -51,7 +53,7 @@ import { SourceResolvedFoldCallout } from "../components/SourceResolvedFoldCallo
 import { SourceResolvedFoldBadge } from "../components/SourceResolvedFoldBadge";
 import { readSourceResolvedWatchdogFold } from "../lib/source-resolved-watchdog-fold";
 import { buildSameOriginWebSocketUrl } from "../lib/websocket-url";
-import { formatCents, formatDate, relativeTime, formatTokens, visibleRunCostUsd } from "../lib/utils";
+import { formatCents, formatDate, relativeTime, formatTokens, visibleRunCostUsd, projectUrl } from "../lib/utils";
 import { cn } from "../lib/utils";
 import { describeRunRetryState } from "../lib/runRetryState";
 import { Button } from "@/components/ui/button";
@@ -92,6 +94,7 @@ import {
   type AgentSkillSnapshot,
   type AgentDetail as AgentDetailRecord,
   type BudgetPolicySummary,
+  type Project,
   type HeartbeatRun,
   type HeartbeatRunEvent,
   type AgentRuntimeState,
@@ -252,13 +255,14 @@ function scrollToContainerBottom(container: ScrollContainer, behavior: ScrollBeh
   container.scrollTo({ top: container.scrollHeight, behavior });
 }
 
-type AgentDetailView = "dashboard" | "instructions" | "configuration" | "skills" | "runs" | "budget";
+type AgentDetailView = "dashboard" | "projects" | "instructions" | "configuration" | "skills" | "runs" | "budget";
 
 function parseAgentDetailView(value: string | null): AgentDetailView {
   if (value === "instructions" || value === "prompts") return "instructions";
   if (value === "configure" || value === "configuration") return "configuration";
   if (value === "skills") return "skills";
   if (value === "budget") return "budget";
+  if (value === "projects") return "projects";
   if (value === "runs") return value;
   return "dashboard";
 }
@@ -658,6 +662,7 @@ export function AgentDetail() {
   const [dismissedLeftAgentIds, setDismissedLeftAgentIds] = useState<Set<string>>(() => new Set());
   const activeView = urlRunId ? "runs" as AgentDetailView : parseAgentDetailView(urlTab ?? null);
   const needsDashboardData = activeView === "dashboard";
+  const needsProjectsData = activeView === "projects";
   const needsRunData = activeView === "runs" || Boolean(urlRunId);
   const shouldLoadHeartbeats = needsDashboardData || needsRunData;
   const [configDirty, setConfigDirty] = useState(false);
@@ -712,7 +717,13 @@ export function AgentDetail() {
   const { data: allAgents } = useQuery({
     queryKey: queryKeys.agents.list(resolvedCompanyId!),
     queryFn: () => agentsApi.list(resolvedCompanyId!),
-    enabled: !!resolvedCompanyId && needsDashboardData,
+    enabled: !!resolvedCompanyId && (needsDashboardData || needsProjectsData),
+  });
+
+  const { data: allProjects } = useQuery({
+    queryKey: resolvedCompanyId ? queryKeys.projects.list(resolvedCompanyId) : ["projects", "__agent-dashboard-disabled"],
+    queryFn: () => projectsApi.list(resolvedCompanyId!),
+    enabled: !!resolvedCompanyId && (needsDashboardData || needsProjectsData),
   });
 
   const { data: budgetOverview } = useQuery({
@@ -727,6 +738,17 @@ export function AgentDetail() {
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
   const reportsToAgent = (allAgents ?? []).find((a) => a.id === agent?.reportsTo);
   const directReports = (allAgents ?? []).filter((a) => a.reportsTo === agent?.id && a.status !== "terminated");
+  const agentProjects = useMemo<Project[]>(() => {
+    if (!agent) return [];
+    return (allProjects ?? [])
+      .filter((project) => {
+        if (project.archivedAt) return false;
+        const isProjectLead = project.leadAgentId === agent.id;
+        const isTeamProject = Boolean(agent.teamId) && project.teamId === agent.teamId;
+        return isProjectLead || isTeamProject;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [allProjects, agent]);
   const agentBudgetSummary = useMemo(() => {
     const matched = budgetOverview?.policies.find(
       (policy) => policy.scopeType === "agent" && policy.scopeId === (agent?.id ?? routeAgentRef),
@@ -782,6 +804,8 @@ export function AgentDetail() {
               ? "runs"
               : activeView === "budget"
                 ? "budget"
+              : activeView === "projects"
+                ? "projects"
               : "dashboard";
     if (routeAgentRef !== canonicalAgentRef || urlTab !== canonicalTab) {
       navigate(`/agents/${canonicalAgentRef}/${canonicalTab}`, { replace: true });
@@ -913,6 +937,8 @@ export function AgentDetail() {
         crumbs.push({ label: "Runs" });
       } else if (activeView === "budget") {
         crumbs.push({ label: "Budget" });
+      } else if (activeView === "projects") {
+        crumbs.push({ label: "Projects" });
       } else {
         crumbs.push({ label: "Dashboard" });
       }
@@ -1101,6 +1127,7 @@ export function AgentDetail() {
             <PageTabBar
               items={[
                 { value: "dashboard", label: "Dashboard" },
+                { value: "projects", label: "Projects" },
                 { value: "instructions", label: "Instructions" },
                 { value: "skills", label: "Skills" },
                 { value: "configuration", label: "Configuration" },
@@ -1188,6 +1215,16 @@ export function AgentDetail() {
           runtimeState={runtimeState}
           agentId={agent.id}
           agentRouteId={canonicalAgentRef}
+        />
+      )}
+
+      {activeView === "projects" && resolvedCompanyId && (
+        <AgentProjectsTab
+          companyId={resolvedCompanyId}
+          agent={agent}
+          projects={agentProjects}
+          agents={allAgents ?? []}
+          allProjects={allProjects ?? []}
         />
       )}
 
@@ -1344,6 +1381,159 @@ function LatestRunCard({ runs, agentId }: { runs: HeartbeatRun[]; agentId: strin
           </div>
         )}
       </Link>
+    </div>
+  );
+}
+
+/* ---- Agent Projects tab (projects + full issues board per project) ---- */
+
+function AgentProjectsTab({
+  companyId,
+  agent,
+  projects,
+  agents,
+  allProjects,
+}: {
+  companyId: string;
+  agent: AgentDetailRecord;
+  projects: Project[];
+  agents: Agent[];
+  allProjects: Project[];
+}) {
+  const queryClient = useQueryClient();
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (projects.length === 0) {
+      if (selectedProjectId !== null) setSelectedProjectId(null);
+      return;
+    }
+    if (!selectedProjectId || !projects.some((project) => project.id === selectedProjectId)) {
+      setSelectedProjectId(projects[0].id);
+    }
+  }, [projects, selectedProjectId]);
+
+  const selectedProject =
+    projects.find((project) => project.id === selectedProjectId) ?? projects[0] ?? null;
+
+  const { data: liveRuns } = useQuery({
+    queryKey: queryKeys.liveRuns(companyId),
+    queryFn: () => heartbeatsApi.liveRunsForCompany(companyId),
+    enabled: !!companyId,
+    refetchInterval: 5000,
+  });
+  const liveIssueIds = useMemo(() => collectLiveIssueIds(liveRuns), [liveRuns]);
+
+  const { data: issues, isLoading, error } = useQuery({
+    queryKey: queryKeys.issues.listByProject(companyId, selectedProject?.id ?? "__none__"),
+    queryFn: () => issuesApi.list(companyId, { projectId: selectedProject!.id }),
+    enabled: !!selectedProject,
+  });
+
+  const updateIssue = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) =>
+      issuesApi.update(id, data),
+    onSuccess: () => {
+      if (selectedProject) {
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.issues.listByProject(companyId, selectedProject.id),
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.issues.list(companyId) });
+    },
+  });
+
+  if (projects.length === 0) {
+    return (
+      <GlassCard className="p-6">
+        <p className="text-sm font-semibold text-muted-foreground">
+          No projects associated with this agent yet. Assign the agent to a team or make it a project lead to show project work here.
+        </p>
+      </GlassCard>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap gap-2">
+        {projects.map((project) => {
+          const color = project.color || "#64748b";
+          const active = project.id === selectedProject?.id;
+          const isLead = project.leadAgentId === agent.id;
+          return (
+            <button
+              key={project.id}
+              type="button"
+              onClick={() => setSelectedProjectId(project.id)}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-2xl border-2 px-3 py-2 text-sm font-bold transition-all cursor-pointer",
+                active
+                  ? "border-primary/60 bg-primary/10 text-foreground shadow-md"
+                  : "border-border/70 bg-card/70 text-muted-foreground hover:border-border hover:text-foreground",
+              )}
+            >
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
+              {project.name}
+              <span className="text-[10px] font-black uppercase tracking-wider opacity-70">
+                {isLead ? "Lead" : "Team"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {selectedProject && (
+        <>
+          <GlassCard className="flex flex-wrap items-center justify-between gap-4 p-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+                style={{
+                  backgroundColor: `${selectedProject.color || "#64748b"}1f`,
+                  color: selectedProject.color || "#64748b",
+                }}
+              >
+                <FolderOpen className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-black tracking-tight">{selectedProject.name}</h3>
+                  <StatusBadge status={selectedProject.status} />
+                  <span className="rounded-lg border border-border/60 bg-secondary/50 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-foreground/80">
+                    {selectedProject.leadAgentId === agent.id ? "Project lead" : "Team project"}
+                  </span>
+                  <span className="rounded-lg border border-border/60 bg-secondary/50 px-1.5 py-0.5 text-[10px] font-black tabular-nums text-foreground/80">
+                    {selectedProject.taskCount ?? issues?.length ?? 0} tasks
+                  </span>
+                </div>
+                {selectedProject.description && (
+                  <p className="mt-1 line-clamp-2 text-xs font-medium text-muted-foreground">
+                    {selectedProject.description}
+                  </p>
+                )}
+              </div>
+            </div>
+            <Link
+              to={projectUrl(selectedProject)}
+              className="shrink-0 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Open project &rarr;
+            </Link>
+          </GlassCard>
+
+          <IssuesList
+            issues={issues ?? []}
+            isLoading={isLoading}
+            error={error as Error | null}
+            agents={agents}
+            projects={allProjects}
+            liveIssueIds={liveIssueIds}
+            projectId={selectedProject.id}
+            viewStateKey={`paperclip:agent-project-issues-view:${selectedProject.id}`}
+            onUpdateIssue={(id, data) => updateIssue.mutate({ id, data })}
+          />
+        </>
+      )}
     </div>
   );
 }

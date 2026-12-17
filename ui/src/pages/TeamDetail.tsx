@@ -14,20 +14,23 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import {
   ArrowRight,
   Bot,
+  Boxes,
   Calendar,
+  Check,
   Edit3,
   FileText,
   FolderKanban,
   Palette,
-  Sparkles,
+  Search,
   Trash2,
   User,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import type { Team, TeamMembershipRole, TeamSkillEntry } from "@paperclipai/shared";
 import { useMemo, useState, useEffect } from "react";
@@ -114,6 +117,10 @@ export function TeamDetail() {
   const [memberRole, setMemberRole] = useState<TeamMembershipRole>("member");
   const [memberAgentId, setMemberAgentId] = useState("");
   const [memberError, setMemberError] = useState<string | null>(null);
+  const [skillSearch, setSkillSearch] = useState("");
+  const [skillFilter, setSkillFilter] = useState<"all" | "assigned" | "unassigned">("all");
+  const [skillCategory, setSkillCategory] = useState<string>("all");
+  const [skillVisibleCount, setSkillVisibleCount] = useState(12);
 
   useEffect(() => {
     if (team) {
@@ -213,6 +220,23 @@ export function TeamDetail() {
 
   const accent = team.color || "#c2410c";
   const agentCount = teamAgents?.length ?? 0;
+  const skillCategories = Array.from(
+    new Set(availableCompanySkills.flatMap((skill) => skill.categories ?? [])),
+  ).sort();
+  const normalizedSkillSearch = skillSearch.trim().toLowerCase();
+  const filteredSkills = availableCompanySkills.filter((skill) => {
+    const isSelected = selectedSkillKeys.has(skill.key);
+    if (skillFilter === "assigned" && !isSelected) return false;
+    if (skillFilter === "unassigned" && isSelected) return false;
+    if (skillCategory !== "all" && !(skill.categories ?? []).includes(skillCategory)) return false;
+    if (!normalizedSkillSearch) return true;
+    return [skill.name, skill.slug, skill.description ?? "", skill.tagline ?? "", (skill.categories ?? []).join(" ")]
+      .join(" ")
+      .toLowerCase()
+      .includes(normalizedSkillSearch);
+  });
+  const visibleSkills = filteredSkills.slice(0, skillVisibleCount);
+  const unassignedSkillCount = Math.max(0, availableCompanySkills.length - teamSkills.length);
 
   return (
     <div className="max-w-6xl space-y-5 pb-14">
@@ -399,7 +423,7 @@ export function TeamDetail() {
               <FolderKanban className="h-3.5 w-3.5" /> Projects <span className="tabular-nums">({teamProjects.length})</span>
             </TabsTrigger>
             <TabsTrigger value="skills" className="gap-1.5">
-              <Sparkles className="h-3.5 w-3.5" /> Skills <span className="tabular-nums">({teamSkills.length})</span>
+              <Boxes className="h-3.5 w-3.5" /> Skills <span className="tabular-nums">({teamSkills.length})</span>
             </TabsTrigger>
             <TabsTrigger value="settings" className="gap-1.5">
               <FileText className="h-3.5 w-3.5" /> Details
@@ -589,36 +613,220 @@ export function TeamDetail() {
           </TabsContent>
 
           <TabsContent value="skills" className="mt-0">
-            <GlassCard className="p-5">
-              {availableCompanySkills.length > 0 ? (
-                <div className="grid gap-2 md:grid-cols-2">
-                  {availableCompanySkills.map((skill) => (
-                    <label
-                      key={skill.id}
-                      className="flex cursor-pointer items-start justify-between gap-3 rounded-2xl border border-border/70 bg-background/50 p-3 transition-colors hover:border-primary/30"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-medium text-foreground">{skill.name}</div>
-                        {skill.description ? (
-                          <div className="line-clamp-2 text-xs text-muted-foreground">
-                            {skill.description}
-                          </div>
-                        ) : null}
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={selectedSkillKeys.has(skill.key)}
-                        onChange={() => toggleTeamSkill(skill.key)}
-                        disabled={assignTeamSkills.isPending}
-                        className="mt-1 h-4 w-4 shrink-0"
-                      />
-                    </label>
-                  ))}
-                </div>
-              ) : (
+            <GlassCard className="space-y-4 p-5">
+              {availableCompanySkills.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   No company skills available.
                 </p>
+              ) : (
+                <>
+                  {/* Assigned strip */}
+                  {teamSkills.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                        Assigned to this team
+                        <span className="rounded-full bg-primary/15 px-1.5 py-0.5 tabular-nums text-primary">
+                          {teamSkills.length}
+                        </span>
+                      </div>
+                      <div className="flex max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto">
+                        {teamSkills.map((entry) => (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            onClick={() => toggleTeamSkill(entry.skill.key)}
+                            disabled={assignTeamSkills.isPending}
+                            title={`Remove ${entry.skill.name}`}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-bold text-foreground transition-colors hover:bg-primary/20 disabled:opacity-60"
+                          >
+                            {entry.skill.name}
+                            <X className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Toolbar: search, filter pills, category */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex h-10 min-w-[12rem] flex-1 items-center gap-2 rounded-full border-2 border-border/70 bg-background/60 px-3.5 transition-colors focus-within:border-primary/60">
+                      <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <input
+                        value={skillSearch}
+                        onChange={(event) => {
+                          setSkillSearch(event.target.value);
+                          setSkillVisibleCount(12);
+                        }}
+                        placeholder="Search skills to assign…"
+                        className="h-full w-full bg-transparent text-sm font-semibold outline-none placeholder:font-medium placeholder:text-muted-foreground"
+                      />
+                      {skillSearch ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSkillSearch("");
+                            setSkillVisibleCount(12);
+                          }}
+                          className="text-muted-foreground hover:text-foreground"
+                          aria-label="Clear search"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { value: "all", label: "All", count: availableCompanySkills.length },
+                          { value: "assigned", label: "Assigned", count: teamSkills.length },
+                          { value: "unassigned", label: "Unassigned", count: unassignedSkillCount },
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          onClick={() => {
+                            setSkillFilter(option.value);
+                            setSkillVisibleCount(12);
+                          }}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs font-black transition-all",
+                            skillFilter === option.value
+                              ? "border-transparent bg-primary text-primary-foreground shadow-sm"
+                              : "border-border/70 bg-background/60 text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                          )}
+                        >
+                          {option.label}
+                          <span className="rounded-full bg-black/10 px-1.5 py-0.5 text-[10px] leading-none tabular-nums">
+                            {option.count}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    {skillCategories.length > 1 ? (
+                      <select
+                        value={skillCategory}
+                        onChange={(event) => {
+                          setSkillCategory(event.target.value);
+                          setSkillVisibleCount(12);
+                        }}
+                        aria-label="Filter skills by category"
+                        className="h-10 rounded-full border-2 border-border/70 bg-background/60 px-3 text-xs font-bold capitalize text-foreground outline-none focus:border-primary/60"
+                      >
+                        <option value="all">All categories</option>
+                        {skillCategories.map((category) => (
+                          <option key={category} value={category} className="capitalize">
+                            {category}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                  </div>
+
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Showing {visibleSkills.length} of {filteredSkills.length} skills · {teamSkills.length} assigned
+                  </p>
+
+                  {filteredSkills.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-border/70 px-4 py-8 text-center">
+                      <p className="text-sm font-semibold text-muted-foreground">No skills match your filters.</p>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="mt-2"
+                        onClick={() => {
+                          setSkillSearch("");
+                          setSkillFilter("all");
+                          setSkillCategory("all");
+                          setSkillVisibleCount(12);
+                        }}
+                      >
+                        Clear filters
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                      {visibleSkills.map((skill) => {
+                        const selected = selectedSkillKeys.has(skill.key);
+                        const skillColor = skill.color || accent;
+                        const initial = (skill.slug || skill.name || "?").trim().charAt(0).toUpperCase();
+                        return (
+                          <button
+                            key={skill.id}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={selected}
+                            onClick={() => toggleTeamSkill(skill.key)}
+                            disabled={assignTeamSkills.isPending}
+                            className={cn(
+                              "flex h-full flex-col rounded-2xl border-2 p-3 text-left transition-all disabled:opacity-60",
+                              selected
+                                ? "border-primary/60 bg-primary/10 shadow-sm"
+                                : "border-border/70 bg-background/50 hover:border-primary/40 hover:bg-muted/40",
+                            )}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sm font-black text-white"
+                                  style={{ backgroundColor: skillColor }}
+                                  aria-hidden="true"
+                                >
+                                  {initial}
+                                </span>
+                                <span className="truncate text-sm font-bold text-foreground">{skill.name}</span>
+                              </div>
+                              <span
+                                className={cn(
+                                  "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-md border-2",
+                                  selected
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-border",
+                                )}
+                              >
+                                {selected ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
+                              </span>
+                            </div>
+                            <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">
+                              {skill.tagline ?? skill.description ?? "No description."}
+                            </p>
+                            {(skill.categories ?? []).length > 0 ? (
+                              <div className="mt-auto flex flex-wrap items-center gap-1 pt-2">
+                                {(skill.categories ?? []).slice(0, 2).map((category) => (
+                                  <span
+                                    key={category}
+                                    className="rounded-md border border-border/60 bg-secondary/50 px-1.5 py-0.5 text-[10px] font-bold capitalize text-foreground/75"
+                                  >
+                                    {category}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {filteredSkills.length > visibleSkills.length ? (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSkillVisibleCount((count) => count + 12)}
+                      >
+                        Show 12 more ({filteredSkills.length - visibleSkills.length} left)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSkillVisibleCount(filteredSkills.length)}
+                      >
+                        Show all
+                      </Button>
+                    </div>
+                  ) : null}
+                </>
               )}
             </GlassCard>
           </TabsContent>

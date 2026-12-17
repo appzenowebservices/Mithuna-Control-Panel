@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Agent, Project } from "@paperclipai/shared";
 import { Trash2, UserPlus } from "lucide-react";
+import { Link } from "@/lib/router";
+import { agentsApi } from "../api/agents";
 import { projectsApi } from "../api/projects";
 import { teamsApi } from "../api/teams";
 import { useToastActions } from "../context/ToastContext";
+import { queryKeys } from "../lib/queryKeys";
+import { agentUrl } from "../lib/utils";
 import { AgentAvatar } from "./AgentAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +36,27 @@ export function ProjectPeoplePanel({
     queryFn: () => teamsApi.listAgents(companyId, project.teamId!),
     enabled: Boolean(project.teamId),
   });
+
+  const { data: companyAgents = [] } = useQuery({
+    queryKey: queryKeys.agents.list(companyId),
+    queryFn: () => agentsApi.list(companyId),
+  });
+
+  const projectAgents = useMemo(() => {
+    const byId = new Map<string, Agent>();
+    if (project.leadAgentId) {
+      const lead =
+        (companyAgents as Agent[]).find((agent) => agent.id === project.leadAgentId) ??
+        teamAgents.find((agent) => agent.id === project.leadAgentId);
+      if (lead) byId.set(lead.id, lead);
+    }
+    for (const agent of teamAgents) byId.set(agent.id, agent);
+    return [...byId.values()].sort((a, b) => {
+      if (a.id === project.leadAgentId) return -1;
+      if (b.id === project.leadAgentId) return 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [companyAgents, teamAgents, project.leadAgentId]);
 
   const invalidate = () =>
     queryClient.invalidateQueries({
@@ -83,6 +108,39 @@ export function ProjectPeoplePanel({
           People see this project, its issues, and its agents in their panel. Company-wide data
           stays limited to owners and admins.
         </p>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+          Agents assigned{projectAgents.length > 0 ? ` (${projectAgents.length})` : ""}
+        </h3>
+        {projectAgents.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-border/70 px-4 py-5 text-center text-sm text-muted-foreground">
+            No agents assigned to this project yet.
+          </p>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {projectAgents.map((agent) => (
+              <Link
+                key={agent.id}
+                to={`${agentUrl(agent)}/dashboard`}
+                className="flex items-center gap-3 rounded-2xl border border-border/70 bg-background/50 px-3 py-2.5 no-underline transition-colors hover:border-primary/40"
+              >
+                <AgentAvatar name={agent.name} icon={agent.icon} size="md" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="truncate text-sm font-bold">{agent.name}</span>
+                    {agent.id === project.leadAgentId ? <MetaPill>Project lead</MetaPill> : null}
+                    {project.teamId && agent.teamId === project.teamId ? <MetaPill>Team agent</MetaPill> : null}
+                  </div>
+                  {agent.title ? (
+                    <div className="truncate text-xs text-muted-foreground">{agent.title}</div>
+                  ) : null}
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       {people.length === 0 ? (
