@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Project } from "@paperclipai/shared";
 import { StatusBadge } from "./StatusBadge";
 import { AgentAvatar } from "./AgentAvatar";
-import { cn, formatDate } from "../lib/utils";
+import { cn, formatDate, projectUrl } from "../lib/utils";
 import { environmentsApi } from "../api/environments";
 import { goalsApi } from "../api/goals";
 import { instanceSettingsApi } from "../api/instanceSettings";
@@ -26,6 +26,7 @@ import {
   Check,
   ExternalLink,
   FolderKanban,
+  FolderOpen,
   Github,
   GitBranch,
   KeyRound,
@@ -39,7 +40,11 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { DraftInput } from "./agent-config-primitives";
 import { InlineEditor } from "./InlineEditor";
 import { EnvVarEditor } from "./EnvVarEditor";
-import { GlassCard, IconChip, BentoGrid, BentoFeatured } from "./design-system";
+import { GlassCard, IconChip } from "./design-system";
+
+function accentTint(accent: string, percent: number, base = "#ffffff") {
+  return `color-mix(in srgb, ${accent} ${percent}%, ${base})`;
+}
 
 const PROJECT_STATUSES = [
   { value: "backlog", label: "Backlog" },
@@ -113,7 +118,7 @@ function FieldLabel({
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-xs font-semibold text-muted-foreground">{label}</span>
       <SaveIndicator state={state} />
     </div>
   );
@@ -124,19 +129,32 @@ function SectionTitle({
   title,
   description,
   trailing,
+  tone = "primary",
+  accent,
 }: {
   icon: React.ComponentProps<typeof IconChip>["icon"];
   title: string;
   description?: string;
   trailing?: React.ReactNode;
+  tone?: "primary" | "danger";
+  accent?: string;
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5">
-        <IconChip icon={Icon} size="sm" />
+        <span
+          className={cn(
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-sm",
+            tone === "danger" && "bg-destructive text-destructive-foreground",
+          )}
+          style={tone === "danger" ? undefined : { backgroundColor: accent ?? "#c2410c" }}
+          aria-hidden="true"
+        >
+          <Icon className="h-4 w-4" />
+        </span>
         <div>
           <h2 className="text-lg font-black tracking-tight text-foreground">{title}</h2>
-          {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+          {description ? <p className="text-xs font-medium text-muted-foreground">{description}</p> : null}
         </div>
       </div>
       {trailing}
@@ -152,11 +170,19 @@ function MicroLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-function HeroStatCell({ label, value }: { label: string; value: string }) {
+function HeroStatCell({ label, value, accent }: { label: string; value: string; accent: string }) {
   return (
-    <div className="rounded-2xl border border-secondary/30 bg-secondary/20 px-3 py-2 text-center shadow-xs">
-      <p className="text-[10px] font-black uppercase tracking-widest text-secondary/70">{label}</p>
-      <p className="mt-0.5 truncate text-sm font-black tabular-nums text-secondary">{value}</p>
+    <div
+      className="flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-1.5"
+      style={{ backgroundColor: accentTint(accent, 10), borderColor: accentTint(accent, 28) }}
+    >
+      <p
+        className="text-[10px] font-black uppercase tracking-widest"
+        style={{ color: accentTint(accent, 70, "#000000") }}
+      >
+        {label}
+      </p>
+      <p className="truncate text-xs font-black tabular-nums text-foreground">{value}</p>
     </div>
   );
 }
@@ -560,24 +586,46 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
   };
 
   const editable = Boolean(onUpdate || onFieldUpdate);
+  const accent = project.color?.trim() || "#c2410c";
 
   return (
-    <div>
-      <BentoGrid>
-        {/* ── Featured hero: project identity ── */}
-        <BentoFeatured className="h-full">
-          <div className="relative flex h-full w-full flex-col gap-5 overflow-hidden rounded-3xl border-2 border-border/80 bg-primary/80 p-6 text-secondary shadow-xl backdrop-blur-md">
-            <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-secondary/20 blur-2xl" />
-            <div className="flex items-center gap-2.5">
-              <IconChip icon={FolderKanban} size="sm" className="border-secondary/30 bg-secondary/20 text-secondary" />
-              <div>
-                <h2 className="text-lg font-black tracking-tight text-secondary">Project identity</h2>
-                <p className="text-xs font-semibold text-secondary/70">Core properties, ownership, and linked goals.</p>
-              </div>
+    <div className="space-y-5">
+      {/* ── Compact identity header + fields ── */}
+      <section
+        className="relative overflow-hidden rounded-3xl border-2 bg-card p-5 shadow-md"
+        style={{ borderColor: accentTint(accent, 35) }}
+      >
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-2"
+          style={{ backgroundColor: accent }}
+        />
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-white"
+          style={{ backgroundColor: accent }}
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/30">
+              <FolderKanban className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-lg font-black tracking-tight text-white">Project identity</h2>
+              <p className="text-xs font-semibold text-white/85">Core properties, ownership, and linked goals.</p>
             </div>
+          </div>
+          <Link
+            to={`${projectUrl(project)}/workspaces`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-black shadow-sm transition-opacity hover:opacity-90"
+            style={{ color: accentTint(accent, 72, "#000000") }}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            Workspaces
+            <span aria-hidden="true">→</span>
+          </Link>
+        </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div className="min-w-0 space-y-4">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="min-w-0 space-y-4">
                 <div>
                   <FieldLabel label="Name" state={fieldState("name")} />
                   {editable ? (
@@ -585,11 +633,11 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                       value={project.name}
                       onCommit={(name) => commitField("name", { name })}
                       immediate
-                      className="mt-1 w-full rounded-xl border-2 border-secondary/25 bg-background/40 px-3 py-2 text-lg font-black outline-none placeholder:text-secondary/40"
+                      className="mt-1 w-full rounded-xl border-2 border-border bg-card px-3 py-2 text-lg font-black text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                       placeholder="Project name"
                     />
                   ) : (
-                    <span className="mt-1 block text-lg font-black text-secondary">{project.name}</span>
+                    <span className="mt-1 block text-lg font-black text-foreground">{project.name}</span>
                   )}
                 </div>
                 <div>
@@ -600,12 +648,12 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                       onSave={(description) => commitField("description", { description })}
                       nullable
                       as="p"
-                      className="mt-1 text-sm font-semibold text-secondary/80"
+                      className="mt-1 text-sm font-semibold text-foreground/80"
                       placeholder="Add a description..."
                       multiline
                     />
                   ) : (
-                    <p className="mt-1 text-sm font-semibold text-secondary/80">
+                    <p className="mt-1 text-sm font-semibold text-muted-foreground">
                       {project.description?.trim() || "No description"}
                     </p>
                   )}
@@ -613,7 +661,10 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
               </div>
 
               <div className="grid content-start gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl border border-secondary/30 bg-secondary/20 p-3 shadow-xs">
+                <div
+                  className="rounded-2xl border-2 p-3"
+                  style={{ backgroundColor: accentTint(accent, 10), borderColor: accentTint(accent, 28) }}
+                >
                   <FieldLabel label="Status" state={fieldState("status")} />
                   <div className="mt-1.5">
                     {editable ? (
@@ -626,12 +677,15 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                     )}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-secondary/30 bg-secondary/20 p-3 shadow-xs">
+                <div
+                  className="rounded-2xl border-2 p-3"
+                  style={{ backgroundColor: accentTint(accent, 10), borderColor: accentTint(accent, 28) }}
+                >
                   <FieldLabel label="Team" state={fieldState("team")} />
                   <div className="mt-1.5">
                     {editable ? (
                       <select
-                        className="h-8 w-full rounded-lg border-2 border-secondary/25 bg-background/50 px-2 text-sm font-bold text-secondary outline-none"
+                        className="h-9 w-full rounded-lg border-2 border-border bg-card px-2 text-sm font-bold text-foreground outline-none focus:border-primary"
                         value={project.teamId ?? ""}
                         onChange={(event) => {
                           const teamId = event.target.value || null;
@@ -650,18 +704,21 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                         ))}
                       </select>
                     ) : (
-                      <span className="text-sm font-bold text-secondary">
+                      <span className="text-sm font-bold text-foreground">
                         {projectTeam?.name ?? "Company-wide (no team)"}
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-secondary/30 bg-secondary/20 p-3 shadow-xs">
+                <div
+                  className="rounded-2xl border-2 p-3"
+                  style={{ backgroundColor: accentTint(accent, 10), borderColor: accentTint(accent, 28) }}
+                >
                   <FieldLabel label="Lead" state={fieldState("lead")} />
                   <div className="mt-1.5">
                     {editable ? (
                       <select
-                        className="h-8 w-full rounded-lg border-2 border-secondary/25 bg-background/50 px-2 text-sm font-bold text-secondary outline-none"
+                        className="h-9 w-full rounded-lg border-2 border-border bg-card px-2 text-sm font-bold text-foreground outline-none focus:border-primary"
                         value={project.leadAgentId ?? ""}
                         onChange={(event) => {
                           commitField("lead", { leadAgentId: event.target.value || null });
@@ -675,12 +732,12 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                         ))}
                       </select>
                     ) : projectLead ? (
-                      <span className="inline-flex items-center gap-2 text-sm font-bold text-secondary">
+                      <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
                         <AgentAvatar name={projectLead.name} icon={projectLead.icon} size="xs" />
                         {projectLead.name}
                       </span>
                     ) : (
-                      <span className="text-sm font-bold text-secondary">No lead</span>
+                      <span className="text-sm font-bold text-foreground">No lead</span>
                     )}
                   </div>
                 </div>
@@ -694,14 +751,15 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                   {linkedGoals.map((goal) => (
                     <span
                       key={goal.id}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-secondary/30 bg-secondary/20 px-2.5 py-1 text-xs font-bold text-secondary"
+                      className="inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1 text-xs font-bold text-foreground"
+                      style={{ backgroundColor: accentTint(accent, 12), borderColor: accentTint(accent, 30) }}
                     >
                       <Link to={`/goals/${goal.id}`} className="hover:underline break-words min-w-0">
                         {goal.title}
                       </Link>
                       {editable && (
                         <button
-                          className="text-secondary/70 hover:text-secondary"
+                          className="text-muted-foreground hover:text-foreground"
                           type="button"
                           onClick={() => removeGoal(goal.id)}
                           aria-label={`Remove goal ${goal.title}`}
@@ -720,7 +778,8 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
                       <Button
                         variant="outline"
                         size="xs"
-                        className={cn("h-6 w-fit px-2", linkedGoals.length > 0 && "ml-1")}
+                        className={cn("h-7 w-fit px-2 font-black text-white hover:opacity-90", linkedGoals.length > 0 && "ml-1")}
+                        style={{ backgroundColor: accent }}
                         disabled={availableGoals.length === 0}
                       >
                         <Plus className="h-3 w-3 mr-1" />
@@ -749,19 +808,23 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
               )}
             </div>
 
-            <div className="mt-auto grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
-              <HeroStatCell label="Created" value={formatDate(project.createdAt)} />
-              <HeroStatCell label="Updated" value={formatDate(project.updatedAt)} />
-              <HeroStatCell label="Target date" value={project.targetDate ? formatDate(project.targetDate) : "—"} />
-            </div>
-          </div>
-        </BentoFeatured>
+        <div className="mt-4 grid grid-cols-1 gap-2 border-t border-border/60 pt-4 sm:grid-cols-3">
+          <HeroStatCell label="Created" value={formatDate(project.createdAt)} accent={accent} />
+          <HeroStatCell label="Updated" value={formatDate(project.updatedAt)} accent={accent} />
+          <HeroStatCell label="Target date" value={project.targetDate ? formatDate(project.targetDate) : "—"} accent={accent} />
+        </div>
+      </section>
 
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         {/* ── Codebase ── */}
-        <GlassCard className="flex flex-col gap-4 p-5">
+        <GlassCard
+          className="flex flex-col gap-4 p-5"
+          style={{ borderColor: accentTint(accent, 32), backgroundColor: accentTint(accent, 4) }}
+        >
           <SectionTitle
             icon={Github}
             title="Codebase"
+            accent={accent}
             description="Repo is the source of truth; local folder is where agents write code."
             trailing={
               <Tooltip>
@@ -1027,10 +1090,14 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
         </GlassCard>
 
         {/* ── Execution workspaces ── */}
-        <GlassCard className="flex flex-col gap-4 p-5">
+        <GlassCard
+          className="flex flex-col gap-4 p-5"
+          style={{ borderColor: accentTint(accent, 32), backgroundColor: accentTint(accent, 4) }}
+        >
           <SectionTitle
             icon={GitBranch}
             title="Execution workspaces"
+            accent={accent}
             description="Project-owned defaults for isolated task checkouts."
             trailing={
               <Tooltip>
@@ -1287,10 +1354,14 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
         </GlassCard>
 
         {/* ── Env ── */}
-        <GlassCard className="flex flex-col gap-4 p-5 sm:col-span-2 lg:col-span-2">
+        <GlassCard
+          className="flex flex-col gap-4 p-5"
+          style={{ borderColor: accentTint(accent, 32), backgroundColor: accentTint(accent, 4) }}
+        >
           <SectionTitle
             icon={KeyRound}
             title="Environment"
+            accent={accent}
             description="Variables applied to all runs for tasks in this project."
             trailing={<SaveIndicator state={fieldState("env")} />}
           />
@@ -1309,10 +1380,11 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
         </GlassCard>
 
         {/* ── Danger zone ── */}
-        <GlassCard className="flex flex-col gap-4 p-5">
+        <GlassCard className="flex flex-col gap-4 border-destructive/30 p-5">
           <SectionTitle
             icon={AlertTriangle}
             title="Danger zone"
+            tone="danger"
             description="Irreversible actions for this project."
           />
           {onArchive ? (
@@ -1329,7 +1401,7 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
             </p>
           )}
         </GlassCard>
-      </BentoGrid>
+      </div>
     </div>
   );
 }

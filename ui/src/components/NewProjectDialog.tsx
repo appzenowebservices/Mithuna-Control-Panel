@@ -236,35 +236,35 @@ export function NewProjectDialog() {
       <DialogContent
         showCloseButton={false}
         className={cn(
-          "p-0 gap-0 overflow-hidden shadow-2xl rounded-3xl border border-secondary/30 bg-[white] text-secondary",
+          "p-0 gap-0 overflow-hidden shadow-2xl rounded-3xl border border-border bg-card text-foreground",
           expanded ? "sm:max-w-2xl" : "sm:max-w-xl"
         )}
         onKeyDown={handleKeyDown}
       >
-        {/* Header Banner: Secondary Dark Tone */}
-        <div className="flex items-center justify-between px-6 py-4 bg-secondary text-white border-b border-white/10">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 bg-primary text-primary-foreground border-b border-primary/40">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-secondary shadow-md ring-2 ring-accent/30">
-              <Sparkles className="h-5 w-5 text-secondary" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary-foreground/15 text-primary-foreground shadow-sm">
+              <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2 text-xs font-medium text-white/70">
+              <div className="flex items-center gap-2 text-xs font-medium text-primary-foreground/80">
                 {selectedCompany && (
-                  <span className="bg-primary/20 text-primary px-2 py-0.5 rounded-lg font-sans font-bold border border-primary/30">
+                  <span className="bg-primary-foreground/15 text-primary-foreground px-2 py-0.5 rounded-lg font-sans font-bold border border-primary-foreground/25">
                     {selectedCompany.name}
                   </span>
                 )}
                 <span>&bull;</span>
                 <span>Workspace Initiative</span>
               </div>
-              <h2 className="text-base font-extrabold tracking-tight text-white">Create New Project</h2>
+              <h2 className="text-base font-extrabold tracking-tight text-primary-foreground">Create New Project</h2>
             </div>
           </div>
           <div className="flex items-center gap-1.5">
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-xl text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+              className="h-8 w-8 rounded-xl text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground transition-colors"
               onClick={() => setExpanded(!expanded)}
             >
               {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
@@ -272,7 +272,7 @@ export function NewProjectDialog() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-xl text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+              className="h-8 w-8 rounded-xl text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground transition-colors"
               onClick={() => { reset(); closeNewProject(); }}
             >
               <X className="h-4 w-4" />
@@ -280,13 +280,13 @@ export function NewProjectDialog() {
           </div>
         </div>
 
-        {/* Form Body: Main BG Color (--color-primary: #FFE9A8) */}
-        <div className="p-6 space-y-5 bg-primary/50 max-h-[75vh] overflow-y-auto text-secondary">
+        {/* Form Body */}
+        <div className="p-6 space-y-5 bg-card max-h-[75vh] overflow-y-auto text-foreground">
           {/* Name Field */}
           <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-secondary/70">Project Name</label>
+            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Project Name</label>
             <input
-              className="w-full text-xl font-bold tracking-tight bg-secondary/[0.04] border border-secondary/20 focus:border-secondary focus:ring-2 focus:ring-secondary/20 focus:bg-white/40 rounded-2xl px-4 py-3.5 text-secondary outline-none transition-all placeholder:text-secondary/40 shadow-xs"
+              className="w-full text-xl font-bold tracking-tight bg-background border border-border focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-2xl px-4 py-3.5 text-foreground outline-none transition-all placeholder:text-muted-foreground shadow-xs"
               placeholder="e.g. Q3 Growth Initiative, Core Refactor..."
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -302,8 +302,8 @@ export function NewProjectDialog() {
 
           {/* Description Field */}
           <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-secondary/70">Description</label>
-            <div className="rounded-2xl border border-secondary/20 bg-secondary/[0.04] p-2.5 shadow-xs focus-within:border-secondary focus-within:ring-2 focus-within:ring-secondary/20 focus-within:bg-white/40 transition-all">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Description</label>
+            <div className="rounded-2xl border border-border bg-background p-2.5 shadow-xs focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all">
               <MarkdownEditor
                 ref={descriptionEditorRef}
                 value={description}
@@ -311,7 +311,7 @@ export function NewProjectDialog() {
                 placeholder="What is this project about? Use @ to mention team members or agents..."
                 bordered={false}
                 mentions={mentionOptions}
-                contentClassName={cn("text-sm text-secondary font-normal", expanded ? "min-h-[180px]" : "min-h-[100px]")}
+                contentClassName={cn("text-sm text-foreground font-normal", expanded ? "min-h-[180px]" : "min-h-[100px]")}
                 imageUploadHandler={async (file) => {
                   const asset = await uploadDescriptionImage.mutateAsync(file);
                   return asset.contentPath;
@@ -319,28 +319,28 @@ export function NewProjectDialog() {
               />
             </div>
           </div>
-          {/* Workspace Configurations Bento Box */}
-          <div className="rounded-2xl border border-secondary/20 bg-secondary/[0.03] p-5 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between border-b border-secondary/10 pb-3">
+          {/* Workspace Configurations */}
+          <div className="rounded-2xl border-2 border-primary/25 bg-primary/5 p-5 space-y-4 shadow-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary text-primary">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
                   <Terminal className="h-4 w-4 text-primary" />
                 </div>
-                <span className="text-xs font-extrabold uppercase tracking-wider text-secondary">Workspace Setup</span>
+                <span className="text-xs font-extrabold uppercase tracking-wider text-foreground/80">Workspace Setup</span>
               </div>
-              <span className="text-xs font-semibold text-secondary/80 bg-secondary/10 px-2.5 py-0.5 rounded-full">Optional</span>
+              <span className="text-xs font-semibold text-muted-foreground bg-background border border-border px-2.5 py-0.5 rounded-full">Optional</span>
             </div>
 
             <div className="grid grid-cols-1 gap-4">
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="flex items-center gap-1.5 text-xs font-bold text-secondary">
-                    <GitBranch className="h-3.5 w-3.5 text-secondary" />
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                    <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
                     Repository URL
                   </label>
                   <Tooltip delayDuration={300}>
                     <TooltipTrigger asChild>
-                      <HelpCircle className="h-3.5 w-3.5 text-secondary/60 cursor-help hover:text-secondary transition-colors" />
+                      <HelpCircle className="h-3.5 w-3.5 text-muted-foreground cursor-help hover:text-foreground transition-colors" />
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-[240px] text-xs font-normal">
                       Link a GitHub repository so agents can clone, read, and push code for this project.
@@ -348,9 +348,9 @@ export function NewProjectDialog() {
                   </Tooltip>
                 </div>
                 <div className="relative flex items-center">
-                  <GitPullRequest className="absolute left-3.5 h-3.5 w-3.5 text-secondary/40 pointer-events-none" />
+                  <GitPullRequest className="absolute left-3.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                   <input
-                    className="w-full rounded-xl border border-secondary/20 bg-white/60 pl-9 pr-3.5 py-2.5 text-xs text-secondary outline-none font-sans focus:border-secondary focus:ring-2 focus:ring-secondary/20 transition-all shadow-xs"
+                    className="w-full rounded-xl border border-border bg-background pl-9 pr-3.5 py-2.5 text-xs text-foreground outline-none font-sans placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all shadow-xs"
                     value={workspaceRepoUrl}
                     onChange={(e) => { setWorkspaceRepoUrl(e.target.value); setWorkspaceError(null); }}
                     placeholder="https://github.com/org/repo"
@@ -360,13 +360,13 @@ export function NewProjectDialog() {
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="flex items-center gap-1.5 text-xs font-bold text-secondary">
-                    <FolderOpen className="h-3.5 w-3.5 text-secondary" />
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                    <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />
                     Local Workspace Folder
                   </label>
                   <Tooltip delayDuration={300}>
                     <TooltipTrigger asChild>
-                      <HelpCircle className="h-3.5 w-3.5 text-secondary/60 cursor-help hover:text-secondary transition-colors" />
+                      <HelpCircle className="h-3.5 w-3.5 text-muted-foreground cursor-help hover:text-foreground transition-colors" />
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-[240px] text-xs font-normal">
                       Set an absolute path on this machine where local agents will read and write files.
@@ -375,9 +375,9 @@ export function NewProjectDialog() {
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="relative flex items-center w-full">
-                    <HardDrive className="absolute left-3.5 h-3.5 w-3.5 text-secondary/40 pointer-events-none" />
+                    <HardDrive className="absolute left-3.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                     <input
-                      className="w-full rounded-xl border border-secondary/20 bg-white/60 pl-9 pr-3.5 py-2.5 text-xs font-sans text-secondary outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20 transition-all shadow-xs"
+                      className="w-full rounded-xl border border-border bg-background pl-9 pr-3.5 py-2.5 text-xs font-sans text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all shadow-xs"
                       value={workspaceLocalPath}
                       onChange={(e) => { setWorkspaceLocalPath(e.target.value); setWorkspaceError(null); }}
                       placeholder="/absolute/path/to/workspace"
@@ -397,22 +397,22 @@ export function NewProjectDialog() {
           </div>
           {/* Metadata Chips / Properties */}
           <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-secondary/70">Properties</label>
+            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Properties</label>
             <div className="flex items-center gap-2.5 flex-wrap">
               {/* Status */}
               <Popover open={statusOpen} onOpenChange={setStatusOpen}>
                 <PopoverTrigger asChild>
-                  <button className="inline-flex items-center gap-2 rounded-xl border border-secondary/25 bg-secondary/[0.04] hover:bg-secondary/[0.08] px-3.5 py-2 text-xs font-semibold text-secondary transition-all shadow-xs hover:border-secondary/50">
+                  <button className="inline-flex items-center gap-2 rounded-xl border border-border bg-background hover:bg-muted/60 px-3.5 py-2 text-xs font-semibold text-foreground transition-all shadow-xs hover:border-primary/40">
                     <StatusBadge status={status} />
                   </button>
                 </PopoverTrigger>
-                <PopoverContent className="w-44 p-1.5 rounded-2xl shadow-xl border-secondary/20 bg-primary text-secondary" align="start">
+                <PopoverContent className="w-44 p-1.5 rounded-2xl shadow-xl border-border bg-card text-foreground" align="start">
                   {projectStatuses.map((s) => (
                     <button
                       key={s.value}
                       className={cn(
                         "flex items-center gap-2 w-full px-3 py-2 text-xs font-semibold rounded-xl transition-all",
-                        s.value === status ? "bg-secondary text-primary shadow-sm font-bold" : "text-secondary/80 hover:bg-secondary/10 hover:text-secondary"
+                        s.value === status ? "bg-primary/10 text-primary shadow-sm font-bold" : "text-foreground/80 hover:bg-muted hover:text-foreground"
                       )}
                       onClick={() => { setStatus(s.value); setStatusOpen(false); }}
                     >
@@ -426,7 +426,7 @@ export function NewProjectDialog() {
                 className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition-all ${
                   !selectedTeamId && teams.length > 0
                     ? "border-amber-400/60 bg-amber-50/50 text-amber-800"
-                    : "border-secondary/25 bg-secondary/[0.04] text-secondary"
+                    : "border-border bg-background text-foreground"
                 }`}
                 title={
                   !selectedTeamId && teams.length > 0
@@ -455,12 +455,12 @@ export function NewProjectDialog() {
               {selectedGoals.map((goal) => (
                 <span
                   key={goal.id}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-secondary/25 bg-secondary/[0.06] px-3.5 py-2 text-xs font-semibold text-secondary shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3.5 py-2 text-xs font-semibold text-foreground shadow-xs"
                 >
-                  <Target className="h-3.5 w-3.5 text-secondary" />
+                  <Target className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className="max-w-[140px] truncate">{goal.title}</span>
                   <button
-                    className="text-secondary/60 hover:text-destructive ml-1 transition-colors"
+                    className="text-muted-foreground hover:text-destructive ml-1 transition-colors"
                     onClick={() => setGoalIds((prev) => prev.filter((id) => id !== goal.id))}
                     aria-label={`Remove goal ${goal.title}`}
                     type="button"
@@ -473,17 +473,17 @@ export function NewProjectDialog() {
               <Popover open={goalOpen} onOpenChange={setGoalOpen}>
                 <PopoverTrigger asChild>
                   <button
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-secondary/25 bg-secondary/[0.04] hover:bg-secondary/[0.08] px-3.5 py-2 text-xs font-semibold text-secondary transition-all shadow-xs hover:border-secondary/50 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background hover:bg-muted/60 px-3.5 py-2 text-xs font-semibold text-foreground transition-all shadow-xs hover:border-primary/40 disabled:opacity-50"
                     disabled={selectedGoals.length > 0 && availableGoals.length === 0}
                   >
-                    <Plus className="h-3.5 w-3.5 text-secondary" />
+                    <Plus className="h-3.5 w-3.5 text-muted-foreground" />
                     <span>{selectedGoals.length > 0 ? "Add Goal" : "Link Goal"}</span>
                   </button>
                 </PopoverTrigger>
-                <PopoverContent className="w-56 p-1.5 rounded-2xl shadow-xl border-secondary/20 bg-primary text-secondary" align="start">
+                <PopoverContent className="w-56 p-1.5 rounded-2xl shadow-xl border-border bg-card text-foreground" align="start">
                   {selectedGoals.length === 0 && (
                     <button
-                      className="flex items-center gap-2 w-full px-3 py-2 text-xs font-semibold rounded-xl text-secondary/60 hover:bg-secondary/10 hover:text-secondary transition-all"
+                      className="flex items-center gap-2 w-full px-3 py-2 text-xs font-semibold rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground transition-all"
                       onClick={() => setGoalOpen(false)}
                     >
                       No goal
@@ -492,7 +492,7 @@ export function NewProjectDialog() {
                   {availableGoals.map((g) => (
                     <button
                       key={g.id}
-                      className="flex items-center gap-2 w-full px-3 py-2 text-xs font-semibold rounded-xl text-secondary hover:bg-secondary/10 transition-all truncate"
+                      className="flex items-center gap-2 w-full px-3 py-2 text-xs font-semibold rounded-xl text-foreground hover:bg-muted transition-all truncate"
                       onClick={() => {
                         setGoalIds((prev) => [...prev, g.id]);
                         setGoalOpen(false);
@@ -502,7 +502,7 @@ export function NewProjectDialog() {
                     </button>
                   ))}
                   {selectedGoals.length > 0 && availableGoals.length === 0 && (
-                    <div className="px-3 py-2 text-xs font-medium text-secondary/60">
+                    <div className="px-3 py-2 text-xs font-medium text-muted-foreground">
                       All goals selected.
                     </div>
                   )}
@@ -510,11 +510,11 @@ export function NewProjectDialog() {
               </Popover>
 
               {/* Target date */}
-              <div className="inline-flex items-center gap-2 rounded-xl border border-secondary/25 bg-secondary/[0.04] hover:bg-secondary/[0.08] px-3.5 py-2 text-xs font-semibold text-secondary shadow-xs transition-all">
-                <Calendar className="h-3.5 w-3.5 text-secondary" />
+              <div className="inline-flex items-center gap-2 rounded-xl border border-border bg-background hover:bg-muted/60 px-3.5 py-2 text-xs font-semibold text-foreground shadow-xs transition-all">
+                <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
                 <input
                   type="date"
-                  className="bg-transparent outline-none text-xs w-28 text-secondary font-medium cursor-pointer"
+                  className="bg-transparent outline-none text-xs w-28 text-foreground font-medium cursor-pointer"
                   value={targetDate}
                   onChange={(e) => setTargetDate(e.target.value)}
                   placeholder="Target date"
@@ -524,25 +524,25 @@ export function NewProjectDialog() {
           </div>
         </div>
 
-        {/* Footer Actions: Secondary Dark Tone with Accent (#f2b05a) Submit Button */}
-        <div className="flex items-center justify-between px-6 py-4 bg-secondary text-white border-t border-white/10">
+        {/* Footer Actions */}
+        <div className="flex items-center justify-between px-6 py-4 bg-card border-t border-border">
           <div>
             {createProject.isError && (
-              <p className="text-xs font-bold text-accent">Failed to create project. Please try again.</p>
+              <p className="text-xs font-bold text-destructive">Failed to create project. Please try again.</p>
             )}
           </div>
           <div className="flex items-center gap-3">
             <Button
               variant="outline"
               size="lg"
-              className="rounded-2xl px-5 font-bold shadow-xs h-11 border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white transition-colors"
+              className="rounded-2xl px-5 font-bold shadow-xs h-11 border-border bg-background text-foreground hover:bg-muted/60"
               onClick={() => { reset(); closeNewProject(); }}
             >
               Cancel
             </Button>
             <Button
               size="lg"
-              className="rounded-2xl px-6 font-bold shadow-lg h-11 gap-2 bg-accent text-secondary hover:bg-accent/90 disabled:opacity-50 transition-all"
+              className="rounded-2xl px-6 font-bold shadow-md h-11 gap-2 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-all"
               disabled={!name.trim() || createProject.isPending}
               onClick={handleSubmit}
             >

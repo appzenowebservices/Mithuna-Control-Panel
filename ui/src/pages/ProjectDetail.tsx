@@ -30,7 +30,7 @@ import { buildProjectWorkspaceSummaries } from "../lib/project-workspaces-tab";
 import { collectLiveIssueIds } from "../lib/liveIssueIds";
 import { projectRouteRef, formatDate, formatNumber } from "../lib/utils";
 import { PROJECT_ICONS } from "../lib/project-icons";
-import { BookOpen, FolderOpen, Info, Target } from "lucide-react";
+import { BookOpen, Info, Target } from "lucide-react";
 import { BentoGrid, BentoFeatured, GlassCard, IconChip, StatCell } from "../components/design-system";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,6 +70,10 @@ function resolveProjectTab(pathname: string, projectId: string): ProjectTab | nu
   return null;
 }
 
+function accentTint(accent: string, percent: number, base = "#ffffff") {
+  return `color-mix(in srgb, ${accent} ${percent}%, ${base})`;
+}
+
 /* ── Overview tab content ── */
 
 function OverviewContent({
@@ -89,18 +93,28 @@ function OverviewContent({
   const goals = project.goals.length > 0
     ? project.goals
     : linkedGoalIds.map((id) => ({ id, title: id.slice(0, 8) }));
+  const accent = project.color?.trim() || "#c2410c";
 
   return (
     <BentoGrid>
       {/* ── Featured hero: about ── */}
       <BentoFeatured className="h-full">
-        <div className="relative flex h-full w-full flex-col gap-5 overflow-hidden rounded-3xl border-2 border-border/80 bg-primary/80 p-6 text-secondary shadow-xl backdrop-blur-md">
-          <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-secondary/20 blur-2xl" />
-          <div className="flex items-center gap-2.5">
-            <IconChip icon={BookOpen} size="sm" className="border-secondary/30 bg-secondary/20 text-secondary" />
-            <div>
-              <h2 className="text-lg font-black tracking-tight text-secondary">About this project</h2>
-              <p className="text-xs font-semibold text-secondary/70">Mission, scope, and context.</p>
+        <div
+          className="relative flex h-full w-full flex-col gap-5 overflow-hidden rounded-3xl border-2 bg-card p-5 text-foreground shadow-md"
+          style={{ borderColor: accentTint(accent, 35) }}
+        >
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-white"
+            style={{ backgroundColor: accent }}
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/30">
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-lg font-black tracking-tight text-white">About this project</h2>
+                <p className="text-xs font-semibold text-white/85">Mission, scope, and context.</p>
+              </div>
             </div>
           </div>
 
@@ -109,33 +123,42 @@ function OverviewContent({
             onSave={(description) => onUpdate({ description })}
             nullable
             as="p"
-            className="text-sm font-semibold text-secondary/90"
+            className="text-sm font-semibold text-foreground/80"
             placeholder="Add a description..."
             multiline
             imageUploadHandler={imageUploadHandler}
           />
 
           <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
-            <span className="inline-flex items-center rounded-xl border border-secondary/30 bg-secondary/20 px-2 py-1 text-[10px] font-black uppercase tracking-widest text-secondary">
+            <span
+              className="inline-flex items-center rounded-xl border-2 px-2 py-1 text-[10px] font-black uppercase tracking-widest text-foreground"
+              style={{ backgroundColor: accentTint(accent, 12), borderColor: accentTint(accent, 30) }}
+            >
               Status
             </span>
             <StatusBadge status={project.status} />
             {project.targetDate ? (
               <>
-                <span className="inline-flex items-center rounded-xl border border-secondary/30 bg-secondary/20 px-2 py-1 text-[10px] font-black uppercase tracking-widest text-secondary">
+                <span
+                  className="inline-flex items-center rounded-xl border-2 px-2 py-1 text-[10px] font-black uppercase tracking-widest text-foreground"
+                  style={{ backgroundColor: accentTint(accent, 12), borderColor: accentTint(accent, 30) }}
+                >
                   Target
                 </span>
-                <span className="text-xs font-black tabular-nums text-secondary">
+                <span className="text-xs font-black tabular-nums text-foreground">
                   {formatDate(project.targetDate)}
                 </span>
               </>
             ) : null}
             {typeof project.taskCount === "number" ? (
               <>
-                <span className="inline-flex items-center rounded-xl border border-secondary/30 bg-secondary/20 px-2 py-1 text-[10px] font-black uppercase tracking-widest text-secondary">
+                <span
+                  className="inline-flex items-center rounded-xl border-2 px-2 py-1 text-[10px] font-black uppercase tracking-widest text-foreground"
+                  style={{ backgroundColor: accentTint(accent, 12), borderColor: accentTint(accent, 30) }}
+                >
                   Tasks
                 </span>
-                <span className="text-xs font-black tabular-nums text-secondary">
+                <span className="text-xs font-black tabular-nums text-foreground">
                   {formatNumber(project.taskCount)}
                 </span>
               </>
@@ -949,31 +972,14 @@ export function ProjectDetail() {
       ) : null}
 
       {activeTab === "configuration" && (
-        <div className="max-w-6xl">
-          <Link
-            to={`/projects/${canonicalProjectRef}/workspaces`}
-            className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-foreground/25"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background">
-              <FolderOpen className="h-5 w-5 text-muted-foreground" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">Workspaces</span>
-              <span className="block text-xs text-muted-foreground">
-                Configure the local folders and git repos Paperclip attaches to this project.
-              </span>
-            </span>
-            <span className="text-sm font-medium text-primary">Configure →</span>
-          </Link>
-          <ProjectProperties
-            project={project}
-            onUpdate={(data) => updateProject.mutate(data)}
-            onFieldUpdate={updateProjectField}
-            getFieldSaveState={(field) => fieldSaveStates[field] ?? "idle"}
-            onArchive={(archived) => archiveProject.mutate(archived)}
-            archivePending={archiveProject.isPending}
-          />
-        </div>
+        <ProjectProperties
+          project={project}
+          onUpdate={(data) => updateProject.mutate(data)}
+          onFieldUpdate={updateProjectField}
+          getFieldSaveState={(field) => fieldSaveStates[field] ?? "idle"}
+          onArchive={(archived) => archiveProject.mutate(archived)}
+          archivePending={archiveProject.isPending}
+        />
       )}
 
       {activeTab === "budget" && resolvedCompanyId ? (
