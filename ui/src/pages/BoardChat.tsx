@@ -918,8 +918,8 @@ export function BoardChat() {
           )}
         </div>
 
-        {/* Composer - fixed bottom bar, no floating glass overlay. */}
-        <div className="shrink-0 border-t border-border/60 bg-background px-4 py-3">
+        {/* Composer - floating glass pill input dock. */}
+        <div className="shrink-0 border-t border-border/50 bg-background/80 px-3 py-2.5 backdrop-blur-xl sm:px-4 sm:py-3">
           <div className="mx-auto w-full max-w-3xl">
             <ChatComposer
               ref={composerRef}
@@ -928,13 +928,13 @@ export function BoardChat() {
               onSubmit={handleSend}
               placeholder="Message the conference room..."
               submitKey="enter"
+              layout="inline"
               surface="card"
               submitting={sending}
               disabled={sending}
               sendLabel="Send message"
-              sendButtonClassName="h-9 w-9 rounded-full shadow-sm"
               textareaClassName="font-medium"
-              className="rounded-2xl border-2 border-border/80 bg-card shadow-md focus-within:border-primary/50"
+              className="rounded-[28px] border-white/60 bg-card/85 px-1.5 py-1.5 shadow-[0_10px_30px_-8px_rgba(31,26,21,0.28)] backdrop-blur-xl backdrop-saturate-150 focus-within:border-primary/50 focus-within:bg-card"
             />
           </div>
         </div>

@@ -68,6 +68,13 @@ export interface ChatComposerProps {
    *   box as it scrolls behind (mirrors `IssueChatThread.tsx` composer shell).
    */
   surface?: "card" | "translucent";
+  /**
+   * Layout of the input controls.
+   * - `"stacked"`: textarea above a toolbar row (task comments default).
+   * - `"inline"`: single-row pill composer with the send button beside the
+   *   textarea (conference room / modern chat input).
+   */
+  layout?: "stacked" | "inline";
   autoFocus?: boolean;
   /** Accessible label for the send button. */
   sendLabel?: string;
@@ -122,6 +129,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     singleLine = false,
     tone = "standard",
     surface = "card",
+    layout = "stacked",
     autoFocus = false,
     sendLabel = "Send message",
     sendButtonClassName,
@@ -230,8 +238,12 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       data-testid="chat-composer"
       data-tone={tone}
       data-surface={surface}
+      data-layout={layout}
       className={cn(
-        "relative rounded-xl border px-3 pt-2.5 pb-2 transition-colors duration-150 focus-within:border-muted-foreground/40",
+        "relative transition-colors duration-150",
+        layout === "stacked"
+          ? "rounded-xl border px-3 pt-2.5 pb-2 focus-within:border-muted-foreground/40"
+          : "flex flex-wrap items-end gap-1 rounded-[28px] border",
         // Surface: opaque card vs the task glass recipe (IssueChatThread.tsx shell).
         surface === "translucent"
           ? "border-border/70 bg-background/95 shadow-[0_-12px_28px_rgba(15,23,42,0.08)] backdrop-blur supports-[backdrop-filter]:bg-background/85 dark:shadow-[0_-12px_28px_rgba(0,0,0,0.28)]"
@@ -274,10 +286,12 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         rows={1}
         wrap={singleLine ? "off" : "soft"}
         className={cn(
-          "block min-h-[22px] w-full resize-none border-0 bg-transparent p-0 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:outline-none focus:ring-0",
+          "block resize-none border-0 bg-transparent text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:outline-none focus:ring-0",
+          layout === "inline" ? "min-w-0 flex-1 px-3 py-2 text-[15px]" : "min-h-[22px] w-full p-0",
           singleLine
             ? "max-h-[22px] overflow-x-auto whitespace-nowrap"
             : "max-h-[200px] overflow-y-auto",
+          layout === "inline" && !singleLine && "min-h-[40px]",
           textareaClassName,
         )}
       />
@@ -285,7 +299,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       {attachments.length > 0 ? (
         <div
           data-testid="chat-composer-attachments"
-          className="mt-2 space-y-1 rounded-md border border-dashed border-border/80 bg-muted/20 p-1.5"
+          className={cn(
+            "space-y-1 rounded-md border border-dashed border-border/80 bg-muted/20 p-1.5",
+            layout === "inline" ? "order-last w-full" : "mt-2",
+          )}
         >
           {attachments.map((attachment) => {
             const sizeLabel = formatAttachmentSize(attachment.size);
@@ -326,12 +343,22 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       ) : null}
 
       {hint ? (
-        <div className="mt-2 inline-flex items-center rounded-full border border-border/70 bg-muted/30 px-2 py-0.5 text-[11px] text-muted-foreground">
+        <div
+          className={cn(
+            "inline-flex items-center rounded-full border border-border/70 bg-muted/30 px-2 py-0.5 text-[11px] text-muted-foreground",
+            layout === "inline" ? "order-last w-full justify-center" : "mt-2",
+          )}
+        >
           {hint}
         </div>
       ) : null}
 
-      <div className="mt-2 flex items-center gap-2">
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-2",
+          layout === "inline" ? "gap-1" : "mt-2",
+        )}
+      >
         {canAttach ? (
           <>
             <input
@@ -347,7 +374,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
               disabled={disabled || attaching}
               aria-label="Attach files"
               title="Attach files"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className={cn(
+                "grid shrink-0 place-items-center text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                layout === "inline" ? "mb-0.5 h-9 w-9 rounded-full" : "h-7 w-7 rounded-md",
+              )}
             >
               {attaching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
             </button>
@@ -356,7 +386,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
         {leadingTools}
 
-        <span className="flex-1" />
+        {layout === "stacked" ? <span className="flex-1" /> : null}
 
         {trailingTools}
 
@@ -369,14 +399,23 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
           aria-label={sendLabel}
           title={sendLabel}
           className={cn(
-            "grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors duration-150 disabled:cursor-not-allowed",
+            "grid shrink-0 place-items-center transition-all duration-150 disabled:cursor-not-allowed",
+            layout === "inline" ? "h-10 w-10 rounded-full" : "h-7 w-7 rounded-md",
             canSend
-              ? "bg-foreground text-background hover:opacity-90"
-              : "bg-accent text-muted-foreground",
+              ? layout === "inline"
+                ? "bg-primary text-primary-foreground shadow-md hover:bg-primary/90 active:scale-95"
+                : "bg-foreground text-background hover:opacity-90"
+              : layout === "inline"
+                ? "bg-muted text-muted-foreground/70"
+                : "bg-accent text-muted-foreground",
             sendButtonClassName,
           )}
         >
-          {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+          {submitting ? (
+            <Loader2 className={layout === "inline" ? "h-4 w-4 animate-spin" : "h-3.5 w-3.5 animate-spin"} />
+          ) : (
+            <Send className={layout === "inline" ? "h-4 w-4" : "h-3.5 w-3.5"} />
+          )}
         </button>
       </div>
     </div>
