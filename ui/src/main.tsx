@@ -25,7 +25,7 @@ initPluginBridge(React, ReactDOM);
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker
-      .register("/sw.js?v=4", { updateViaCache: "none" })
+      .register("/sw.js?v=5", { updateViaCache: "none" })
       .then((registration) => registration.update())
       .catch(() => {
         /* service worker is optional */
