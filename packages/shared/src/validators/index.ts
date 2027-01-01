@@ -683,3 +683,11 @@ export {
   type SetPluginState,
   type ListPluginState,
 } from "./plugin.js";
+export {
+  createCalendarEventSchema,
+  updateCalendarEventSchema,
+  listCalendarQuerySchema,
+  type CreateCalendarEvent,
+  type UpdateCalendarEvent,
+  type ListCalendarQuery,
+} from "./calendar.js";

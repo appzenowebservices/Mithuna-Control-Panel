@@ -1638,3 +1638,19 @@ export {
   adapterRegistrySchema,
   type AdapterRegistryEntryParsed,
 } from "./validators/adapter-registry.js";
+
+export type {
+  CalendarEvent,
+  CalendarItem,
+  CalendarItemSource,
+  CalendarRangeResponse,
+} from "./types/calendar.js";
+
+export {
+  createCalendarEventSchema,
+  updateCalendarEventSchema,
+  listCalendarQuerySchema,
+  type CreateCalendarEvent,
+  type UpdateCalendarEvent,
+  type ListCalendarQuery,
+} from "./validators/calendar.js";

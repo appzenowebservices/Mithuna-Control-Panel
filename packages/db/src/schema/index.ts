@@ -107,3 +107,4 @@ export {
   policyExceptions,
 } from "./policies.js";
 export { entityContributors } from "./entity_contributors.js";
+export { calendarEvents } from "./calendar_events.js";

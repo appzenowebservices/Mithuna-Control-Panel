@@ -640,3 +640,9 @@ export type {
   PluginDatabaseNamespaceMode,
   PluginDatabaseNamespaceStatus,
 } from "./plugin.js";
+export type {
+  CalendarEvent,
+  CalendarItem,
+  CalendarItemSource,
+  CalendarRangeResponse,
+} from "./calendar.js";

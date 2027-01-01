@@ -11,6 +11,7 @@
     Network,
     Boxes,
     Repeat,
+    CalendarDays,
     GitBranch,
     Package,
     Settings,
@@ -177,6 +178,7 @@
           <SidebarSection label="Work">
             <SidebarNavItem to="/issues" label="Tasks" icon={CircleDot} />
             <SidebarNavItem to="/routines" label="Routines" icon={Repeat} />
+            <SidebarNavItem to="/calendar" label="Calendar" icon={CalendarDays} />
             <SidebarNavItem to="/goals" label="Goals" icon={Target} />
             <SidebarNavItem to="/artifacts" label="Artifacts" icon={Package} />
             <SidebarNavItem to="/skills" label="Skills" icon={Boxes} />
